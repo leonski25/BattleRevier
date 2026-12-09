@@ -43,7 +43,7 @@ input:focus,select:focus,button:focus-visible{outline:3px solid var(--gold);outl
 .leaflet-control-attribution{font-size:10px}
 #fab{position:fixed;z-index:450;right:16px;bottom:calc(var(--bot) + 84px);height:58px;border-radius:29px;padding:0 22px;box-shadow:0 6px 20px rgba(0,0,0,.28);font-size:17px;display:flex;align-items:center;gap:8px}
 #fab svg{width:22px;height:22px}
-#locate{position:fixed;z-index:450;right:16px;bottom:calc(var(--bot) + 152px);width:48px;height:48px;padding:0;border-radius:24px;background:#fff;color:var(--forest);box-shadow:0 4px 14px rgba(0,0,0,.2)}
+#locate{position:fixed;z-index:450;right:16px;bottom:calc(var(--bot) + 150px);width:48px;height:48px;padding:0;border-radius:24px;background:#fff;color:var(--forest);box-shadow:0 4px 14px rgba(0,0,0,.2)}
 
 /* Tabs unten */
 #tabs{position:fixed;z-index:600;inset:auto 0 0 0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:#fff;border-top:1px solid var(--line);padding-bottom:var(--bot)}
@@ -119,6 +119,51 @@ body.demo #toast{top:calc(var(--top) + 110px)}
 .stat small{color:var(--mute);font-size:12px}
 .busy{display:inline-block;width:18px;height:18px;border:3px solid rgba(255,255,255,.4);border-top-color:#fff;border-radius:50%;animation:spin .8s linear infinite;vertical-align:-3px}
 @keyframes spin{to{transform:rotate(360deg)}}
+
+/* Aufzeichnen */
+#fabs{position:fixed;z-index:450;right:16px;bottom:calc(var(--bot) + 80px);display:flex;gap:10px;align-items:center}
+#fabs button{box-shadow:0 6px 20px rgba(0,0,0,.28)}
+#recBtn{height:58px;border-radius:29px;padding:0 22px;font-size:17px;display:flex;align-items:center;gap:8px}
+#upBtn{width:52px;height:52px;padding:0;border-radius:26px;background:#fff;color:var(--forest);display:grid;place-items:center}
+#recBtn svg,#upBtn svg{width:22px;height:22px}
+#rec{position:fixed;z-index:620;left:0;right:0;bottom:0;background:var(--forest);color:var(--cream);border-radius:22px 22px 0 0;padding:16px 18px calc(var(--bot) + 16px);box-shadow:0 -10px 30px rgba(0,0,0,.3)}
+#rec .big{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;font-size:54px;line-height:1;font-variant-numeric:tabular-nums}
+#rec .stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0 12px}
+#rec .stats div{background:rgba(255,246,221,.1);border-radius:12px;padding:8px 10px}
+#rec .stats b{display:block;font-family:"Barlow Condensed",Barlow,sans-serif;font-size:24px;color:var(--gold);font-variant-numeric:tabular-nums}
+#rec .stats small{font-size:12px;opacity:.8}
+#rec .gps{font-size:13px;opacity:.85;display:flex;align-items:center;gap:6px}
+#rec .gps i{width:9px;height:9px;border-radius:50%;background:#aaa;display:inline-block}
+#rec .gps i.ok{background:#5bd17a;animation:pulse 1.6s infinite}
+#rec .gps i.bad{background:var(--red)}
+@keyframes pulse{50%{opacity:.35}}
+.sport{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}
+.sport button{background:rgba(255,246,221,.12);color:var(--cream);font-weight:600}
+.sport button[aria-pressed=true]{background:var(--gold);color:var(--forest)}
+#rec .note{font-size:13px;opacity:.8;margin:8px 0 0}
+body.recording #fabs,body.recording #locate{display:none}
+.loopflash{white-space:nowrap;position:fixed;z-index:630;left:50%;top:calc(var(--top) + 80px);transform:translateX(-50%);background:var(--gold);color:var(--forest);font-weight:700;padding:10px 18px;border-radius:999px;box-shadow:0 6px 18px rgba(0,0,0,.25);animation:pop .4s ease-out}
+@keyframes pop{from{transform:translateX(-50%) scale(.6);opacity:0}}
+
+/* Eroberungs-Animation */
+.conquer{stroke-dasharray:3000;stroke-dashoffset:3000;fill-opacity:0;animation:draw 1.3s ease-out forwards,fillin .6s 1.1s ease-out forwards}
+@keyframes draw{to{stroke-dashoffset:0}}
+@keyframes fillin{to{fill-opacity:.45}}
+#win{position:fixed;inset:0;z-index:960;display:grid;place-items:center;pointer-events:none}
+#win canvas{position:absolute;inset:0;width:100%;height:100%}
+#win .badge{position:relative;text-align:center;color:var(--cream);background:var(--forest);border-radius:26px;padding:22px 30px 20px;box-shadow:0 20px 60px rgba(0,0,0,.35);animation:stamp .55s cubic-bezier(.2,1.6,.4,1) both,fadeout .4s 2.4s forwards}
+#win .flag{width:74px;height:74px;margin:0 auto 4px;animation:wave 1s ease-in-out infinite alternate}
+#win .big{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;font-size:44px;color:var(--gold);line-height:1.05;font-variant-numeric:tabular-nums}
+#win .t{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;font-size:26px}
+@keyframes stamp{from{transform:scale(2.2) rotate(-8deg);opacity:0}}
+@keyframes wave{to{transform:rotate(6deg) translateY(-3px)}}
+@keyframes fadeout{to{opacity:0;transform:scale(.9)}}
+
+/* Verlust-Meldung */
+.loss{display:grid;grid-template-columns:14px minmax(0,1fr);gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
+.loss:last-child{border:0}
+.topic{font-family:ui-monospace,Menlo,monospace;background:#f1f0e8;border-radius:10px;padding:10px 12px;overflow-wrap:anywhere;font-size:15px}
+
 .zone-label{font-family:"Barlow Condensed",Barlow,system-ui,sans-serif;font-weight:700;font-size:13px;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.6);white-space:nowrap}
 </style>
 </head>
@@ -165,9 +210,37 @@ body.demo #toast{top:calc(var(--top) + 110px)}
 <button id="locate" aria-label="Zu meinem Gebiet">
   <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>
 </button>
-<button id="fab" class="btn gold">
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 16V4M6 10l6-6 6 6M4 20h16"/></svg>Lauf hochladen
-</button>
+<div id="fabs">
+  <button id="upBtn" aria-label="GPX-Datei hochladen" title="GPX-Datei hochladen">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 16V4M6 10l6-6 6 6M4 20h16"/></svg>
+  </button>
+  <button id="recBtn" class="btn gold">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5" fill="currentColor"/></svg>Aufzeichnen
+  </button>
+</div>
+
+<!-- Live-Aufzeichnung -->
+<section id="rec" class="hidden" aria-label="Aufzeichnung">
+  <div id="recSetup">
+    <h3 style="font-size:26px">Neue Aufzeichnung</h3>
+    <div class="sport" id="sportPick">
+      <button type="button" data-v="run" aria-pressed="true">🏃 Laufen</button>
+      <button type="button" data-v="bike" aria-pressed="false">🚴 Velo</button>
+    </div>
+    <p class="note">Der Bildschirm bleibt während der Aufzeichnung an. Sperrst du das Handy, stoppt das GPS. Für Läufe mit gesperrtem Handy nimm Open GPX Tracker oder OpenTracks und lade die Datei danach hoch.</p>
+    <div class="row" style="margin-top:12px"><button class="btn gold" id="recStart" style="flex:1">Start</button><button class="btn" id="recCancel" style="background:rgba(255,246,221,.12)">Abbrechen</button></div>
+  </div>
+  <div id="recLive" class="hidden">
+    <div class="row" style="justify-content:space-between"><span class="big" id="rTime">0:00</span><span class="gps"><i id="rGpsDot"></i><span id="rGps">Suche GPS…</span></span></div>
+    <div class="stats">
+      <div><b id="rKm">0.00</b><small>km</small></div>
+      <div><b id="rSpeed">–</b><small id="rSpeedL">min/km</small></div>
+      <div><b id="rArea">0</b><small>m² Vorschau</small></div>
+    </div>
+    <div class="row"><button class="btn gold" id="recStop" style="flex:1">Beenden &amp; erobern</button><button class="btn" id="recPause" style="background:rgba(255,246,221,.12)">Pause</button><button class="btn hidden" id="recDiscard" style="background:rgba(228,87,46,.85);color:#fff">Verwerfen</button></div>
+  </div>
+</section>
+<div id="win" class="hidden" aria-live="polite"></div>
 <input id="file" type="file" accept=".gpx,.tcx,application/gpx+xml,application/xml,text/xml,*/*" multiple class="hidden">
 
 <!-- Rangliste -->
@@ -204,11 +277,11 @@ body.demo #toast{top:calc(var(--top) + 110px)}
     <div class="card help">
       <h2>So funktioniert's</h2>
       <ul>
-        <li><b>Erobern:</b> Lauf oder fahr eine geschlossene Schlaufe. Die Fläche darin gehört dir.</li>
+        <li><b>Erobern:</b> Lauf oder fahr eine geschlossene Schlaufe – live mit „Aufzeichnen“ oder als GPX-Datei. Die Fläche darin gehört dir.</li>
         <li><b>Klauen:</b> Umrundest du das Gebiet eines Freundes, nimmst du ihm die Fläche ab.</li>
         <li><b>Festung:</b> Ein befestigtes Gebiet (Stufe 1–3) verliert bei einem Angriff nur eine Stufe statt Fläche.</li>
         <li><b>Verfall:</b> Ohne neue Pflege sinkt jede Festung alle 7 Tage um eine Stufe.</li>
-        <li><b>Fair play:</b> Abschnitte schneller als 45 km/h zählen nicht (kein Auto, kein Zug).</li>
+        <li><b>Laufen &amp; Velo:</b> Beides zählt. Die App erkennt die Sportart am Tempo. Beim Laufen zählen Abschnitte über 25 km/h nicht, beim Velo über 60 km/h (kein Auto, kein Zug).</li>
       </ul>
     </div>
   </div>
@@ -221,7 +294,7 @@ body.demo #toast{top:calc(var(--top) + 110px)}
       <div class="row"><span class="dot" id="meDot" style="width:22px;height:22px"></span><h2 id="meName">–</h2></div>
       <div class="stat">
         <div><span class="num" id="sArea">0</span><small>km² Gebiet</small></div>
-        <div><span class="num" id="sKm">0</span><small>km gelaufen</small></div>
+        <div><span class="num" id="sKm">0</span><small>km gelaufen · <span id="sBike">0</span> km Velo</small></div>
         <div><span class="num" id="sZones">0</span><small>Gebiete</small></div>
       </div>
     </div>
@@ -233,6 +306,23 @@ body.demo #toast{top:calc(var(--top) + 110px)}
         <li><b>Garmin:</b> Auf connect.garmin.com die Aktivität öffnen → Zahnrad → „Nach GPX exportieren“ oder „Nach TCX exportieren“.</li>
         <li><b>Strava:</b> Auf strava.com die Aktivität öffnen → „…“ → „GPX exportieren“.</li>
       </ul>
+    </div>
+    <div class="card">
+      <h2>Benachrichtigungen</h2>
+      <p class="lead">Erfahre sofort, wenn dir jemand ein Gebiet klaut oder eine Festung angreift.</p>
+      <div id="pushOff">
+        <ol class="help" style="padding-left:20px">
+          <li>Installiere die Gratis-App <b>ntfy</b> (App Store / Google Play).</li>
+          <li>Tippe hier auf „Push einschalten“. Du bekommst einen geheimen Kanalnamen.</li>
+          <li>In ntfy: <b>+</b> → Kanalnamen einfügen → Abonnieren.</li>
+        </ol>
+        <button class="btn" id="pushOn" style="width:100%">Push einschalten</button>
+      </div>
+      <div id="pushIsOn" class="hidden">
+        <label>Dein Kanal in der ntfy-App</label>
+        <div class="topic" id="pushTopic"></div>
+        <div class="row" style="margin-top:10px;flex-wrap:wrap"><button class="btn" id="pushCopy">Kanal kopieren</button><button class="btn ghost" id="pushTest">Test senden</button><button class="btn ghost" id="pushOffBtn">Ausschalten</button></div>
+      </div>
     </div>
     <div class="card">
       <h2>Profil</h2>

@@ -1,3 +1,4 @@
+// Firebase-Verbindung für BattleRevier
 window.REVIER_FIREBASE = {
   apiKey: "AIzaSyDVWpYTYhEYnr6XZe8PVii5fyGQKDXMvqs",
   authDomain: "battlerevier.firebaseapp.com",

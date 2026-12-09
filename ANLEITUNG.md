@@ -80,7 +80,9 @@ Firebase → **Authentication → Einstellungen → Nutzeraktionen → „Kontoe
 - **Festungen:** Krafttraining eintragen → je 15 Min = 1 Festungspunkt. Auf der Karte ein eigenes Gebiet antippen → befestigen (bis Stufe 3).
   Ein Angriff auf eine Festung kostet sie 1 Stufe, aber keine Fläche.
 - **Verfall:** Alle 7 Tage ohne neue Befestigung sinkt eine Festung um 1 Stufe.
-- **Fair play:** Abschnitte über 45 km/h und Pausen über 5 Min trennen die Spur. Jeder Lauf zählt nur einmal.
+- **Laufen & Velo:** Beides zählt. Die Sportart wird am Tempo erkannt (oder beim Aufzeichnen gewählt). Laufen: Abschnitte über 25 km/h zählen nicht, Velo: über 60 km/h. Pausen über 5 Min trennen die Spur. Jede Aufzeichnung zählt nur einmal.
+- **Live aufzeichnen:** Auf der Karte „Aufzeichnen“ → Laufen/Velo → Start. Der Bildschirm muss an bleiben. Für Läufe mit gesperrtem Handy weiterhin Open GPX Tracker / OpenTracks nutzen.
+- **Push bei Angriffen:** Gratis-App „ntfy“ installieren → in Revier unter „Ich“ → „Push einschalten“ → Kanal in ntfy abonnieren.
 
 ## Wenn etwas nicht geht
 

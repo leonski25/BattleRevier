@@ -8,6 +8,8 @@
   const ago = t => { const m = Math.round((Date.now() - t) / 60000); if (m < 1) return 'gerade eben'; if (m < 60) return `vor ${m} Min`; const h = Math.round(m / 60); if (h < 24) return `vor ${h} Std`; return new Date(t).toLocaleDateString('de-CH', { day: 'numeric', month: 'short' }); };
 
   let me = null, state = { players: {}, zones: {}, feed: [] }, map = null, zoneLayer = null, trackLayer = null, fitted = false;
+  const SPORT = { run: { verb: 'gelaufen', icon: '🏃' }, bike: { verb: 'gefahren', icon: '🚴' } };
+  const kmOf = p => (p.km || 0) + (p.kmBike || 0);
 
   // ---------- Kleine Helfer ----------
   let toastT;
@@ -58,7 +60,8 @@
     map = L.map('map', { zoomControl: false, attributionControl: true }).setView([47.509, 7.947], 13);
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map);
     zoneLayer = L.layerGroup().addTo(map); trackLayer = L.layerGroup().addTo(map);
-    S.listen(s => { state = s; if (state.players[me.id]) me = Object.assign({}, me, state.players[me.id]); render(); });
+    S.listen(s => { state = s; if (state.players[me.id]) me = Object.assign({}, me, state.players[me.id]); render(); checkLosses(); });
+    checkRecovery();
   }
   S.onAuth(p => p ? start(p) : showLogin());
 
@@ -92,13 +95,14 @@
     const rows = Object.values(state.players).map(p => ({ p, a: sums[p.id] || 0 })).sort((x, y) => y.a - x.a);
     const max = Math.max(1, ...rows.map(r => r.a));
     $('rankList').innerHTML = rows.map((r, i) => `<div class="rank"><span class="pos">${i + 1}</span><span class="dot" style="background:${esc(r.p.color)}"></span>
-      <div><div class="name">${esc(r.p.name)}${r.p.id === me.id ? ' (du)' : ''}</div><div class="sub">${(r.p.km || 0).toFixed(1)} km gelaufen · 🏰 ${r.p.fortPoints || 0}</div>
+      <div><div class="name">${esc(r.p.name)}${r.p.id === me.id ? ' (du)' : ''}</div><div class="sub">🏃 ${(r.p.km || 0).toFixed(1)} km · 🚴 ${(r.p.kmBike || 0).toFixed(1)} km · 🏰 ${r.p.fortPoints || 0}</div>
       <div class="bar"><i style="width:${(r.a / max * 100).toFixed(1)}%;background:${esc(r.p.color)}"></i></div></div><span class="val">${fmtArea(r.a)}</span></div>`).join('') || '<p class="lead">Noch niemand dabei.</p>';
   }
   function feedText(f) {
     const n = `<b>${esc(player(f.owner).name)}</b>`;
     if (f.kind === 'run') {
-      let t = `${n} ist ${(+f.km).toFixed(1)} km gelaufen und hat ${fmtArea(f.gain)} erobert`;
+      const sp = SPORT[f.sport] || SPORT.run;
+      let t = `${sp.icon} ${n} ist ${(+f.km).toFixed(1)} km ${sp.verb} und hat ${fmtArea(f.gain)} erobert`;
       if (f.stolen && f.stolen.length) t += `, davon ${f.stolen.map(s => `${fmtArea(s.m2)} von ${esc(player(s.from).name)}`).join(', ')}`;
       if (f.sieged) t += `. ${f.sieged} Festung${f.sieged > 1 ? 'en' : ''} angegriffen`;
       return t + '.';
@@ -112,8 +116,10 @@
   }
   function renderMe(total, n) {
     $('meName').textContent = me.name; $('meDot').style.background = me.color;
-    $('sArea').textContent = (total / 1e6).toFixed(2); $('sKm').textContent = (me.km || 0).toFixed(1); $('sZones').textContent = n;
+    $('sArea').textContent = (total / 1e6).toFixed(2); $('sKm').textContent = (me.km || 0).toFixed(1); $('sBike').textContent = (me.kmBike || 0).toFixed(1); $('sZones').textContent = n;
     if (document.activeElement !== $('pName')) $('pName').value = me.name;
+    $('pushOff').classList.toggle('hidden', !!me.ntfy); $('pushIsOn').classList.toggle('hidden', !me.ntfy);
+    $('pushTopic').textContent = me.ntfy || '';
   }
 
   // ---------- Gebiet antippen ----------
@@ -139,42 +145,45 @@
     };
   }
 
-  // ---------- Lauf hochladen ----------
-  $('fab').onclick = () => $('file').click();
+  // ---------- Lauf hochladen (GPX/TCX) ----------
+  const UP_ICON = $('upBtn').innerHTML;
+  $('upBtn').onclick = () => $('file').click();
   $('file').onchange = async e => {
     const files = [...e.target.files]; e.target.value = '';
-    for (const f of files) await upload(f);
+    $('upBtn').innerHTML = '<span class="busy" style="border-color:rgba(18,59,44,.25);border-top-color:#123b2c"></span>'; $('upBtn').disabled = true;
+    for (const f of files) {
+      try { const { pts, sport } = G.parseTrackXML(await f.text()); await processRun(pts, sport); }
+      catch (err) { toast(err.message, 5000); }
+    }
+    $('upBtn').disabled = false; $('upBtn').innerHTML = UP_ICON;
   };
   const feat = geo => ({ type: 'Feature', properties: {}, geometry: geo });
   const fc = (...a) => T.featureCollection(a);
   const safe = fn => { try { return fn(); } catch (e) { console.warn(e); return null; } };
 
-  async function upload(file) {
-    $('fab').innerHTML = '<span class="busy"></span> Rechne…'; $('fab').disabled = true;
-    try {
-      const pts = G.parseTrackXML(await file.text());
-      const run = G.analyze(pts);
-      const runKey = String(Math.round(run.startedAt / 1000));
-      if ((me.runs || []).includes(runKey)) throw new Error('Diesen Lauf hast du schon hochgeladen.');
-      trackLayer.clearLayers();
-      const line = L.polyline(run.line, { color: '#14201a', weight: 3, opacity: .8 }).addTo(trackLayer);
-      map.fitBounds(line.getBounds(), { padding: [40, 40] });
-      const res = capture(run);
-      const runs = (me.runs || []).concat(runKey).slice(-200);
-      await S.commit({
-        zones: res.zones, deleteZones: res.deleted,
-        player: { km: (me.km || 0) + run.lengthKm, runs },
-        feed: { kind: 'run', km: +run.lengthKm.toFixed(2), gain: Math.round(res.gain), stolen: res.stolen, sieged: res.sieged }
-      });
-      showResult(run, res);
-    } catch (err) { toast(err.message, 5000); }
-    $('fab').disabled = false;
-    $('fab').innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 16V4M6 10l6-6 6 6M4 20h16"/></svg>Lauf hochladen';
+  // Gemeinsamer Ablauf für Datei und Live-Aufzeichnung
+  async function processRun(pts, sport) {
+    const run = G.analyze(pts, sport);
+    const runKey = String(Math.round(run.startedAt / 1000));
+    if ((me.runs || []).includes(runKey)) throw new Error('Diese Aufzeichnung hast du schon hochgeladen.');
+    trackLayer.clearLayers();
+    const line = L.polyline(run.line, { color: '#14201a', weight: 3, opacity: .8 }).addTo(trackLayer);
+    map.fitBounds(line.getBounds(), { padding: [40, 40] });
+    const res = capture(run);
+    const runs = (me.runs || []).concat(runKey).slice(-200);
+    const kmField = run.sport === 'bike' ? 'kmBike' : 'km';
+    await S.commit({
+      zones: res.zones, deleteZones: res.deleted,
+      player: { [kmField]: (me[kmField] || 0) + run.lengthKm, runs },
+      feed: { kind: 'run', sport: run.sport, km: +run.lengthKm.toFixed(2), gain: Math.round(res.gain), stolen: res.stolen, sieged: res.sieged, siegedFrom: res.siegedFrom }
+    });
+    notifyVictims(run, res);
+    if (res.gain) celebrate(run, res); else showResult(run, res);
   }
 
   // Kern der Spielregeln: Fläche erobern, Festungen belagern, Fläche klauen
   function capture(run) {
-    const out = { zones: [], deleted: [], stolen: [], sieged: 0, gain: 0, loops: run.polys.length };
+    const out = { zones: [], deleted: [], stolen: [], sieged: 0, siegedFrom: [], gain: 0, capGeo: null, loops: run.polys.length };
     if (!run.polys.length) return out;
     let cap = run.polys.reduce((a, b) => a ? (safe(() => T.union(fc(a, b))) || a) : b, null);
     if (!cap) return out;
@@ -191,7 +200,7 @@
     for (const h of hits) {
       const f = G.effectiveFort(h.z, now);
       if (h.z.owner === me.id || f > 0) {
-        if (h.z.owner !== me.id) { out.zones.push(Object.assign({}, h.z, { fort: f - 1, fortAt: now })); out.sieged++; }
+        if (h.z.owner !== me.id) { out.zones.push(Object.assign({}, h.z, { fort: f - 1, fortAt: now })); out.sieged++; if (!out.siegedFrom.includes(h.z.owner)) out.siegedFrom.push(h.z.owner); }
         cap = cap && safe(() => T.difference(fc(cap, h.zf)));
         h.done = true;
       }
@@ -212,7 +221,8 @@
     if (cap) {
       const a = T.area(cap);
       if (a >= G.RULES.minLoopArea / 2) {
-        out.zones.push({ id: S.newId(), owner: me.id, geo: JSON.stringify(slim(cap).geometry), fort: 0, fortAt: 0, area: Math.round(a), at: now });
+        out.capGeo = slim(cap).geometry;
+        out.zones.push({ id: S.newId(), owner: me.id, geo: JSON.stringify(out.capGeo), fort: 0, fortAt: 0, area: Math.round(a), at: now });
         out.gain = a;
       }
     }
@@ -227,11 +237,11 @@
     else if (!res.gain && res.sieged) msg = `Du hast ${res.sieged} Festung${res.sieged > 1 ? 'en' : ''} angegriffen. Noch einmal umrunden, dann fällt sie!`;
     else if (!res.gain) msg = 'Diese Fläche gehört dir schon.';
     else msg = `Neues Gebiet erobert!${stolenTxt ? ' Geklaut: ' + stolenTxt + '.' : ''}${res.sieged ? ` ${res.sieged} Festung${res.sieged > 1 ? 'en' : ''} angegriffen.` : ''}`;
-    openSheet(`<h3>${res.gain ? 'Erobert!' : 'Lauf gespeichert'}</h3>
-      <div class="stat"><div><span class="num">${run.lengthKm.toFixed(1)}</span><small>km</small></div>
+    openSheet(`<h3>${res.gain ? 'Erobert!' : (run.sport === 'bike' ? 'Fahrt gespeichert' : 'Lauf gespeichert')}</h3>
+      <div class="stat"><div><span class="num">${run.lengthKm.toFixed(1)}</span><small>km ${SPORT[run.sport].icon}</small></div>
       <div><span class="num">${fmtArea(res.gain).replace(' ', '&nbsp;')}</span><small>neu</small></div>
       <div><span class="num">${res.loops}</span><small>Schlaufen</small></div></div>
-      <p class="lead">${msg}${run.dropped ? ' Abschnitte mit über 45 km/h wurden nicht gezählt.' : ''}</p>
+      <p class="lead">${msg}${run.dropped ? ` Abschnitte über ${G.RULES.maxSpeedKmh[run.sport]} km/h oder mit langen Pausen wurden nicht gezählt.` : ''}</p>
       <button class="btn" id="closeS" style="width:100%">Weiter</button>`);
     $('closeS').onclick = () => { closeSheet(); setTimeout(() => trackLayer.clearLayers(), 4000); };
   }
@@ -260,13 +270,221 @@
   };
   $('logout').onclick = () => S.signOut();
 
+
+  // ---------- Benachrichtigungen: Gebietsverlust ----------
+  const hitsMe = f => f.owner !== me.id && ((f.stolen || []).some(x => x.from === me.id) || (f.siegedFrom || []).includes(me.id));
+  const lossText = f => {
+    const n = `<b>${esc(player(f.owner).name)}</b>`, mine = (f.stolen || []).find(x => x.from === me.id);
+    const parts = [];
+    if (mine) parts.push(`hat dir ${fmtArea(mine.m2)} geklaut`);
+    if ((f.siegedFrom || []).includes(me.id)) parts.push('hat eine deiner Festungen angegriffen');
+    return `${n} ${parts.join(' und ')}.`;
+  };
+  let lossInit = false; const seenFeed = new Set();
+  function checkLosses() {
+    if (!state.feedReady) return;
+    if (!lossInit) {
+      lossInit = true;
+      const since = me.lastSeen || 0, list = state.feed.filter(f => f.at > since && hitsMe(f));
+      state.feed.forEach(f => seenFeed.add(f.id));
+      if (list.length && !$('sheet').classList.contains('open')) {
+        openSheet(`<h3>⚔️ Während du weg warst</h3><div style="margin:10px 0 14px">${list.map(f => `<div class="loss"><span class="dot" style="background:${esc(player(f.owner).color)};margin-top:5px"></span><div>${lossText(f)}<time style="display:block;font-size:12px;color:var(--mute)">${ago(f.at)}</time></div></div>`).join('')}</div>
+          <p class="lead">Hol es dir zurück – oder trag ein Krafttraining ein und befestige deine Gebiete.</p><button class="btn" id="closeS" style="width:100%">Rache!</button>`);
+        $('closeS').onclick = closeSheet;
+      }
+      S.commit({ player: { lastSeen: Date.now() } }).catch(() => {});
+      return;
+    }
+    for (const f of state.feed) {
+      if (seenFeed.has(f.id)) continue; seenFeed.add(f.id);
+      if (hitsMe(f)) { toast('⚔️ ' + lossText(f).replace(/<[^>]+>/g, ''), 6000); try { navigator.vibrate && navigator.vibrate([120, 60, 120]); } catch (e) {} }
+    }
+  }
+  // Push über ntfy.sh (gratis, ohne eigenen Server)
+  function ntfy(topic, title, msg) {
+    if (!topic) return;
+    const q = new URLSearchParams({ title, tags: 'crossed_swords', click: location.origin + location.pathname });
+    fetch(`https://ntfy.sh/${encodeURIComponent(topic)}?${q}`, { method: 'POST', body: msg, mode: 'no-cors' }).catch(() => {});
+  }
+  function notifyVictims(run, res) {
+    const ids = new Set([...res.stolen.map(x => x.from), ...res.siegedFrom]);
+    for (const id of ids) {
+      const v = state.players[id]; if (!v || !v.ntfy) continue;
+      const st = res.stolen.find(x => x.from === id);
+      const parts = [];
+      if (st) parts.push(`hat dir ${fmtArea(st.m2)} geklaut`);
+      if (res.siegedFrom.includes(id)) parts.push('hat deine Festung angegriffen');
+      ntfy(v.ntfy, 'Revier: Angriff!', `${me.name} ${parts.join(' und ')} (${run.lengthKm.toFixed(1)} km ${SPORT[run.sport].verb}).`);
+    }
+  }
+  $('pushOn').onclick = async () => {
+    const rnd = Array.from(crypto.getRandomValues(new Uint8Array(10)), b => 'abcdefghijkmnpqrstuvwxyz23456789'[b % 32]).join('');
+    const topic = 'revier-' + rnd;
+    await S.commit({ player: { ntfy: topic } });
+    ntfy(topic, 'Revier', 'Push ist eingeschaltet. Hier meldet sich Revier, wenn dir jemand ein Gebiet klaut.');
+    toast('Push eingeschaltet. Jetzt den Kanal in der ntfy-App abonnieren.', 5000);
+  };
+  $('pushCopy').onclick = async () => { try { await navigator.clipboard.writeText(me.ntfy); toast('Kanal kopiert.'); } catch (e) { toast('Kopieren ging nicht – bitte den Namen abschreiben.'); } };
+  $('pushTest').onclick = () => { ntfy(me.ntfy, 'Revier: Test', 'Es funktioniert! 🎉'); toast('Test gesendet. Kommt er in der ntfy-App an?'); };
+  $('pushOffBtn').onclick = () => S.commit({ player: { ntfy: '' } }).then(() => toast('Push ausgeschaltet.'));
+
+  // ---------- Eroberungs-Animation ----------
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function celebrate(run, res) {
+    const color = me.color || '#e4572e';
+    let shape = null;
+    if (res.capGeo) {
+      shape = L.geoJSON(res.capGeo, { className: calm ? '' : 'conquer', style: { color, weight: 4, fillColor: color, fillOpacity: calm ? .45 : 0 } }).addTo(trackLayer);
+      try { map.flyToBounds(shape.getBounds(), { padding: [60, 60], duration: calm ? 0 : .8 }); } catch (e) {}
+    }
+    const stolenTxt = res.stolen.map(x => `${fmtArea(x.m2)} von ${esc(player(x.from).name)}`).join(', ');
+    const w = $('win');
+    w.innerHTML = `<canvas></canvas><div class="badge">
+      <svg class="flag" viewBox="0 0 64 64"><path d="M14 58V8" stroke="#fff6dd" stroke-width="4" stroke-linecap="round"/><path d="M16 10c10-5 18 5 30 0v22c-12 5-20-5-30 0z" fill="${esc(color)}" stroke="#fff6dd" stroke-width="3" stroke-linejoin="round"/></svg>
+      <div class="t">Erobert!</div><div class="big" id="winNum">0 m²</div>
+      ${stolenTxt ? `<div style="font-size:14px;opacity:.85;margin-top:4px">geklaut: ${stolenTxt}</div>` : ''}</div>`;
+    w.classList.remove('hidden');
+    try { navigator.vibrate && navigator.vibrate([40, 40, 80]); } catch (e) {}
+    const t0 = performance.now(), dur = calm ? 1 : 1200, el = $('winNum');
+    const step = t => { const k = Math.min(1, (t - t0) / dur); el.textContent = fmtArea(res.gain * (1 - Math.pow(1 - k, 3))); if (k < 1) requestAnimationFrame(step); };
+    requestAnimationFrame(step);
+    if (!calm) confetti(w.querySelector('canvas'), [color, '#f2c14e', '#fff6dd']);
+    setTimeout(() => { w.classList.add('hidden'); w.innerHTML = ''; showResult(run, res); }, calm ? 1200 : 2800);
+  }
+  function confetti(cv, colors) {
+    const dpr = devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
+    cv.width = W * dpr; cv.height = H * dpr; const c = cv.getContext('2d'); c.scale(dpr, dpr);
+    const P = Array.from({ length: 140 }, () => ({ x: W / 2, y: H * .45, vx: (Math.random() - .5) * 13, vy: -Math.random() * 13 - 4, r: Math.random() * 6 + 4, a: Math.random() * 6, va: (Math.random() - .5) * .4, col: colors[Math.random() * colors.length | 0] }));
+    const t0 = performance.now();
+    const tick = t => {
+      c.clearRect(0, 0, W, H);
+      for (const p of P) { p.vy += .35; p.vx *= .99; p.x += p.vx; p.y += p.vy; p.a += p.va; c.save(); c.translate(p.x, p.y); c.rotate(p.a); c.fillStyle = p.col; c.fillRect(-p.r / 2, -p.r / 4, p.r, p.r / 2); c.restore(); }
+      if (t - t0 < 2600) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
+
+  // ---------- Live-Aufzeichnung ----------
+  const REC_KEY = 'revier-rec-v1';
+  let rec = null, recSport = 'run', recLine = null, recPreview = null, recTimer = null, wake = null;
+  const recSave = () => { try { if (rec) localStorage.setItem(REC_KEY, JSON.stringify({ sport: rec.sport, pts: rec.pts, startedAt: rec.startedAt, pausedMs: rec.pausedMs })); } catch (e) {} };
+  const recClear = () => { try { localStorage.removeItem(REC_KEY); } catch (e) {} };
+  const fmtTime = ms => { const s = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = s % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0'); };
+
+  $('sportPick').onclick = e => { const b = e.target.closest('button'); if (!b) return; recSport = b.dataset.v; $('sportPick').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); };
+  $('recBtn').onclick = () => {
+    if (!('geolocation' in navigator)) return toast('Dieses Gerät kann kein GPS im Browser.');
+    $('recSetup').classList.remove('hidden'); $('recLive').classList.add('hidden');
+    $('rec').classList.remove('hidden'); document.body.classList.add('recording');
+  };
+  $('recCancel').onclick = () => { $('rec').classList.add('hidden'); document.body.classList.remove('recording'); };
+  $('recStart').onclick = () => beginRec({ sport: recSport, pts: [], startedAt: Date.now(), pausedMs: 0 });
+
+  function beginRec(r) {
+    rec = Object.assign(r, { paused: false, pauseAt: 0, loops: 0, lastAcc: null });
+    $('recSetup').classList.add('hidden'); $('recLive').classList.remove('hidden');
+    $('rec').classList.remove('hidden'); document.body.classList.add('recording');
+    $('rSpeedL').textContent = rec.sport === 'bike' ? 'km/h' : 'min/km';
+    $('recPause').textContent = 'Pause'; $('recDiscard').classList.add('hidden');
+    trackLayer.clearLayers();
+    recLine = L.polyline(rec.pts.map(p => [p.lat, p.lon]), { color: me.color, weight: 5, opacity: .9 }).addTo(trackLayer);
+    recPreview = L.layerGroup().addTo(trackLayer);
+    rec.watch = navigator.geolocation.watchPosition(onPos, onPosErr, { enableHighAccuracy: true, maximumAge: 0, timeout: 30000 });
+    keepAwake();
+    clearInterval(recTimer); recTimer = setInterval(recTick, 1000); recTick();
+    updatePreview();
+  }
+  async function keepAwake() { try { if ('wakeLock' in navigator && rec && !rec.paused) wake = await navigator.wakeLock.request('screen'); } catch (e) {} }
+  document.addEventListener('visibilitychange', () => {
+    if (!rec) return;
+    if (document.visibilityState === 'visible') { keepAwake(); rec.wasHidden && toast('Willkommen zurück. Während das Handy gesperrt war, konnte das GPS pausiert sein.', 5000); rec.wasHidden = false; }
+    else rec.wasHidden = true;
+  });
+  function onPosErr(e) {
+    $('rGpsDot').className = 'bad';
+    $('rGps').textContent = e.code === 1 ? 'Kein GPS-Zugriff erlaubt' : 'GPS-Signal fehlt';
+    if (e.code === 1) toast('Bitte erlaube den Standortzugriff (Einstellungen → Safari/Chrome → Standort).', 7000);
+  }
+  function onPos(pos) {
+    if (!rec) return;
+    const acc = pos.coords.accuracy; rec.lastAcc = acc;
+    $('rGpsDot').className = acc <= 35 ? 'ok' : 'bad';
+    $('rGps').textContent = acc <= 35 ? `GPS ±${Math.round(acc)} m` : `Ungenau (±${Math.round(acc)} m)`;
+    if (rec.paused || acc > 35) return;
+    const p = { lat: +pos.coords.latitude.toFixed(7), lon: +pos.coords.longitude.toFixed(7), t: pos.timestamp || Date.now() };
+    const last = rec.pts[rec.pts.length - 1];
+    if (last && map.distance([last.lat, last.lon], [p.lat, p.lon]) < 4) return;
+    rec.pts.push(p); recLine.addLatLng([p.lat, p.lon]);
+    if (!map.getBounds().pad(-.2).contains([p.lat, p.lon])) map.panTo([p.lat, p.lon]);
+    if (rec.pts.length === 1) map.setView([p.lat, p.lon], 16);
+    if (rec.pts.length % 3 === 0) recSave();
+    if (rec.pts.length % 10 === 0) updatePreview();
+  }
+  function recDistKm() { let d = 0; for (let i = 1; i < rec.pts.length; i++) d += map.distance([rec.pts[i - 1].lat, rec.pts[i - 1].lon], [rec.pts[i].lat, rec.pts[i].lon]); return d / 1000; }
+  function recTick() {
+    if (!rec) return;
+    const ms = (rec.paused ? rec.pauseAt : Date.now()) - rec.startedAt - rec.pausedMs, km = recDistKm();
+    $('rTime').textContent = fmtTime(ms); $('rKm').textContent = km.toFixed(2);
+    if (km < .05) $('rSpeed').textContent = '–';
+    else if (rec.sport === 'bike') $('rSpeed').textContent = (km / (ms / 3.6e6)).toFixed(1);
+    else { const pace = ms / 60000 / km; $('rSpeed').textContent = `${Math.floor(pace)}:${String(Math.round(pace % 1 * 60)).padStart(2, '0')}`; }
+  }
+  function updatePreview() {
+    if (!rec || rec.pts.length < 8) return;
+    const r = safe(() => G.analyze(rec.pts, rec.sport)); if (!r) return;
+    recPreview.clearLayers();
+    let area = 0;
+    for (const f of r.polys) { area += T.area(f); L.geoJSON(f, { style: { color: me.color, weight: 2, dashArray: '6 5', fillColor: me.color, fillOpacity: .2 }, interactive: false }).addTo(recPreview); }
+    $('rArea').textContent = area < 1e5 ? Math.round(area).toLocaleString('de-CH') : (area / 1e6).toFixed(2) + ' km²';
+    if (r.polys.length > rec.loops) {
+      rec.loops = r.polys.length;
+      const d = document.createElement('div'); d.className = 'loopflash'; d.textContent = `🏰 Schlaufe geschlossen! ${fmtArea(area)}`;
+      document.body.appendChild(d); setTimeout(() => d.remove(), 2600);
+      try { navigator.vibrate && navigator.vibrate([60, 40, 60]); } catch (e) {}
+    }
+  }
+  $('recPause').onclick = () => {
+    if (!rec) return;
+    if (rec.paused) { rec.pausedMs += Date.now() - rec.pauseAt; rec.paused = false; $('recPause').textContent = 'Pause'; $('recDiscard').classList.add('hidden'); keepAwake(); }
+    else { rec.paused = true; rec.pauseAt = Date.now(); $('recPause').textContent = 'Weiter'; $('recDiscard').classList.remove('hidden'); }
+    recSave(); recTick();
+  };
+  function endRec() {
+    if (rec && rec.watch != null) navigator.geolocation.clearWatch(rec.watch);
+    clearInterval(recTimer); try { wake && wake.release(); } catch (e) {} wake = null;
+    $('rec').classList.add('hidden'); document.body.classList.remove('recording');
+    const r = rec; rec = null; recClear(); return r;
+  }
+  $('recDiscard').onclick = () => {
+    openSheet(`<h3>Aufzeichnung verwerfen?</h3><p class="lead">Die Strecke wird gelöscht und zählt nicht.</p><div class="row"><button class="btn" id="dYes" style="background:var(--red)">Verwerfen</button><button class="btn ghost" id="closeS">Zurück</button></div>`);
+    $('closeS').onclick = closeSheet;
+    $('dYes').onclick = () => { endRec(); trackLayer.clearLayers(); closeSheet(); toast('Aufzeichnung verworfen.'); };
+  };
+  $('recStop').onclick = async () => {
+    if (!rec) return;
+    if (rec.pts.length < 8) { toast('Noch zu wenig GPS-Punkte. Lauf noch etwas weiter oder verwirf die Aufzeichnung.', 5000); return; }
+    const r = endRec();
+    try { await processRun(r.pts, r.sport); }
+    catch (err) { toast(err.message, 6000); if (!/schon/.test(err.message)) try { localStorage.setItem(REC_KEY, JSON.stringify(r)); } catch (e) {} }
+  };
+  // Nach Absturz/Neuladen: angefangene Aufzeichnung wiederherstellen
+  function checkRecovery() {
+    let r; try { r = JSON.parse(localStorage.getItem(REC_KEY)); } catch (e) {}
+    if (!r || !r.pts || !r.pts.length) return;
+    openSheet(`<h3>Angefangene Aufzeichnung</h3><p class="lead">${SPORT[r.sport] ? SPORT[r.sport].icon : ''} ${r.pts.length} GPS-Punkte vom ${new Date(r.startedAt).toLocaleString('de-CH', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}.</p>
+      <div class="row" style="flex-wrap:wrap"><button class="btn gold" id="rcGo">Weiter aufzeichnen</button><button class="btn" id="rcEnd">Beenden &amp; erobern</button><button class="btn ghost" id="rcDel">Löschen</button></div>`);
+    $('rcGo').onclick = () => { closeSheet(); beginRec(r); };
+    $('rcEnd').onclick = async () => { closeSheet(); recClear(); try { await processRun(r.pts, r.sport); } catch (err) { toast(err.message, 6000); } };
+    $('rcDel').onclick = () => { recClear(); closeSheet(); };
+  }
+
   // ---------- Tabs ----------
   $('tabs').onclick = e => {
     const b = e.target.closest('button'); if (!b) return;
     $('tabs').querySelectorAll('button').forEach(x => x.setAttribute('aria-selected', x === b));
     for (const id of ['pageRank', 'pageFort', 'pageMe']) $(id).classList.toggle('hidden', id !== b.dataset.p);
     const onMap = b.dataset.p === 'map';
-    $('fab').classList.toggle('hidden', !onMap); $('locate').classList.toggle('hidden', !onMap);
+    $('fabs').classList.toggle('hidden', !onMap); $('locate').classList.toggle('hidden', !onMap);
     if (b.dataset.p === 'pageMe') colorPicker($('colorPick2'), me.color, c => profColor = c);
     if (onMap && map) setTimeout(() => map.invalidateSize(), 50);
   };

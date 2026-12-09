@@ -9,7 +9,7 @@
     db = db || { me: null, players: {}, zones: {}, feed: [] };
     let cb = () => {};
     const save = () => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) {} };
-    const emit = () => cb({ players: db.players, zones: db.zones, feed: db.feed.slice(0, 40) });
+    const emit = () => cb({ players: db.players, zones: db.zones, feed: db.feed.slice(0, 40), feedReady: true });
     return {
       demo: true,
       onAuth(fn) { setTimeout(() => fn(db.me ? db.players[db.me] : null), 0); },
@@ -70,11 +70,11 @@
       },
       async signOut() { await auth.signOut(); location.reload(); },
       listen(fn) {
-        const state = { players: {}, zones: {}, feed: [] };
+        const state = { players: {}, zones: {}, feed: [], feedReady: false };
         const emit = () => fn(state);
         fs.collection('players').onSnapshot(s => { state.players = {}; s.forEach(d => state.players[d.id] = Object.assign({ id: d.id }, d.data())); emit(); });
         fs.collection('zones').onSnapshot(s => { state.zones = {}; s.forEach(d => state.zones[d.id] = Object.assign({ id: d.id }, d.data())); emit(); });
-        fs.collection('feed').orderBy('at', 'desc').limit(40).onSnapshot(s => { state.feed = s.docs.map(d => Object.assign({ id: d.id }, d.data())); emit(); });
+        fs.collection('feed').orderBy('at', 'desc').limit(40).onSnapshot(s => { state.feed = s.docs.map(d => Object.assign({ id: d.id }, d.data())); state.feedReady = true; emit(); });
       },
       async commit({ zones = [], deleteZones = [], player = null, feed = null }) {
         const b = fs.batch();

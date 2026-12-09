@@ -4,7 +4,8 @@
   const RULES = {
     minLoopArea: 1500,      // m² – kleinere Schlaufen zählen nicht
     minStep: 8,             // m – Punkte dichter als das werden ausgedünnt
-    maxSpeedKmh: 45,        // schneller = Auto/Zug → Spur wird getrennt
+    maxSpeedKmh: { run: 25, bike: 60 }, // schneller = Fahrzeug → Spur wird getrennt
+    bikeGuessKmh: 14,       // Durchschnitt darüber → als Velofahrt werten
     maxGapSec: 300,         // Pause länger als 5 Min → Spur wird getrennt
     closeDist: 60,          // m – Ende nah am Start gilt als geschlossen
     maxFort: 3,             // höchste Festungsstufe
@@ -15,6 +16,16 @@
   // ---------- Dateien lesen ----------
   function parseTrackXML(text) {
     const doc = new DOMParser().parseFromString(text, 'application/xml');
+    const pts = readPoints(doc);
+    // Sportart aus der Datei lesen (GPX <type>, TCX Sport="Biking")
+    const typ = [...doc.getElementsByTagName('type')].map(e => e.textContent).join(' ')
+      + ' ' + [...doc.getElementsByTagName('Activity')].map(e => e.getAttribute('Sport')).join(' ');
+    let sport = null;
+    if (/bik|cycl|ride|velo|rad/i.test(typ)) sport = 'bike';
+    else if (/run|walk|hik|lauf|wander/i.test(typ)) sport = 'run';
+    return { pts, sport };
+  }
+  function readPoints(doc) {
     if (doc.getElementsByTagName('parsererror').length) throw new Error('Datei ist kein gültiges GPX/TCX');
     const pts = [];
     const trk = doc.getElementsByTagName('trkpt');
@@ -55,13 +66,13 @@
   }
 
   // Spur in Abschnitte teilen (Fahrzeug-Tempo oder lange Pausen)
-  function splitTrack(pts, proj) {
+  function splitTrack(pts, proj, maxKmh) {
     const parts = []; let cur = []; let prev = null; let dropped = 0;
     for (const p of pts) {
       const q = Object.assign(proj.fwd(p), { t: p.t });
       if (prev) {
         const dt = (q.t - prev.t) / 1000, d = dist(q, prev);
-        if (isFinite(dt) && dt > 0 && (d / dt * 3.6 > RULES.maxSpeedKmh || dt > RULES.maxGapSec)) {
+        if (isFinite(dt) && dt > 0 && (d / dt * 3.6 > maxKmh || dt > RULES.maxGapSec)) {
           if (cur.length > 1) parts.push(cur); cur = []; dropped++;
         } else if (d < RULES.minStep) continue;
       }
@@ -91,10 +102,23 @@
   function trackLength(parts) { let s = 0; for (const p of parts) for (let i = 1; i < p.length; i++) s += dist(p[i - 1], p[i]); return s; }
 
   // Ganze Analyse: Punkte → Loops als GeoJSON-Polygone (lon/lat)
-  function analyze(pts) {
-    if (pts.length < 4) throw new Error('Zu wenige GPS-Punkte in der Datei');
+  // Velo oder Lauf anhand des Durchschnittstempos (nur Bewegungszeit)
+  function guessSport(pts) {
+    const proj = makeProj(pts[0].lat, pts[0].lon); let d = 0, t = 0;
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], b = pts[i], dt = (b.t - a.t) / 1000;
+      if (!isFinite(dt) || dt <= 0 || dt > 60) continue;
+      const s = dist(proj.fwd(a), proj.fwd(b)); if (s / dt < 0.5) continue; // Stillstand
+      d += s; t += dt;
+    }
+    return t > 0 && d / t * 3.6 > RULES.bikeGuessKmh ? 'bike' : 'run';
+  }
+
+  function analyze(pts, sport) {
+    if (pts.length < 4) throw new Error('Zu wenige GPS-Punkte in der Aufzeichnung');
+    sport = sport || guessSport(pts);
     const proj = makeProj(pts[0].lat, pts[0].lon);
-    const { parts, dropped } = splitTrack(pts, proj);
+    const { parts, dropped } = splitTrack(pts, proj, RULES.maxSpeedKmh[sport]);
     const polys = [];
     for (const part of parts) for (const ring of findLoops(part)) {
       const c = ring.map(proj.inv); c.push(c[0]);
@@ -105,6 +129,7 @@
       polys,
       lengthKm: trackLength(parts) / 1000,
       line: parts.map(p => p.map(q => { const [lo, la] = proj.inv(q); return [la, lo]; })),
+      sport,
       startedAt: t0 ? t0.t : Date.now(),
       durationMin: t0 && t1 ? (t1.t - t0.t) / 60000 : 0,
       dropped
@@ -119,6 +144,6 @@
   }
   const pointsForWorkout = min => Math.floor(min / RULES.minutesPerFortPoint);
 
-  const api = { RULES, parseTrackXML, analyze, findLoops, splitTrack, makeProj, ringArea, effectiveFort, pointsForWorkout };
+  const api = { RULES, parseTrackXML, analyze, guessSport, findLoops, splitTrack, makeProj, ringArea, effectiveFort, pointsForWorkout };
   if (typeof module !== 'undefined') module.exports = api; else root.RevierGame = api;
 })(this);
