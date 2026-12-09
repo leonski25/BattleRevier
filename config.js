@@ -1,11 +1,4 @@
-// ============================================================
-//  HIER DEINE FIREBASE-DATEN EINFÜGEN (siehe ANLEITUNG.md, Schritt 2)
-//  Solange hier null steht, läuft Revier im Demo-Modus:
-//  alles bleibt nur auf diesem Handy gespeichert.
-// ============================================================
-window.REVIER_FIREBASE = null;
-
-const firebaseConfig = {
+window.REVIER_FIREBASE = {
   apiKey: "AIzaSyDVWpYTYhEYnr6XZe8PVii5fyGQKDXMvqs",
   authDomain: "battlerevier.firebaseapp.com",
   projectId: "battlerevier",
