@@ -1,0 +1,19 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Spieler: alle Eingeloggten sehen alle, ändern darf man nur sich selbst
+    match /players/{uid} {
+      allow read: if request.auth != null;
+      allow create, update: if request.auth != null && request.auth.uid == uid;
+    }
+    // Gebiete: alle Eingeloggten dürfen lesen und ändern (sonst könnte man nichts klauen)
+    match /zones/{id} {
+      allow read, write: if request.auth != null;
+    }
+    // Neuigkeiten: lesen alle, schreiben nur in eigenem Namen
+    match /feed/{id} {
+      allow read: if request.auth != null;
+      allow create: if request.auth != null && request.resource.data.owner == request.auth.uid;
+    }
+  }
+}

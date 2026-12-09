@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Revier</title>
+<meta name="theme-color" content="#123b2c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Revier">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--forest:#123b2c;--forest2:#1d5240;--gold:#f2c14e;--cream:#fff6dd;--red:#e4572e;--ink:#14201a;--mute:#5d6b63;--line:#e3e7e1;--panel:#ffffff;
+  --top:env(safe-area-inset-top,0px);--bot:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--forest);color:var(--ink);font:16px/1.45 Barlow,system-ui,sans-serif}
+h1,h2,h3,.num{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;letter-spacing:.2px;margin:0}
+button{font:inherit;cursor:pointer;border:0;border-radius:12px;min-height:44px;padding:0 16px}
+input,select{font:inherit;font-size:16px;width:100%;min-height:46px;border:1.5px solid var(--line);border-radius:12px;padding:0 12px;background:#fff;color:var(--ink)}
+input:focus,select:focus,button:focus-visible{outline:3px solid var(--gold);outline-offset:1px}
+.btn{background:var(--forest);color:var(--cream);font-weight:600}
+.btn.gold{background:var(--gold);color:var(--forest)}
+.btn.ghost{background:transparent;color:var(--forest);border:1.5px solid var(--line)}
+.btn:disabled{opacity:.45}
+.hidden{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* Kopfzeile */
+#top{position:fixed;inset:0 0 auto 0;z-index:500;padding:calc(var(--top) + 8px) 14px 8px;display:flex;align-items:center;gap:10px;background:var(--forest);color:var(--cream)}
+#top h1{font-size:26px;flex:1}
+.chip{display:flex;align-items:center;gap:6px;background:rgba(255,246,221,.12);border-radius:999px;padding:5px 12px;font-weight:600;white-space:nowrap}
+.chip b{font-family:"Barlow Condensed",Barlow,system-ui,sans-serif;font-size:20px;color:var(--gold)}
+#demo{background:var(--gold);color:var(--forest);font-size:13px;text-align:center;padding:4px 10px;position:fixed;z-index:499;left:0;right:0}
+
+/* Karte */
+#map{position:fixed;inset:0 0 calc(var(--bot) + 62px) 0;z-index:1;background:#dfe6dc}
+.leaflet-control-attribution{font-size:10px}
+#fab{position:fixed;z-index:450;right:16px;bottom:calc(var(--bot) + 84px);height:58px;border-radius:29px;padding:0 22px;box-shadow:0 6px 20px rgba(0,0,0,.28);font-size:17px;display:flex;align-items:center;gap:8px}
+#fab svg{width:22px;height:22px}
+#locate{position:fixed;z-index:450;right:16px;bottom:calc(var(--bot) + 152px);width:48px;height:48px;padding:0;border-radius:24px;background:#fff;color:var(--forest);box-shadow:0 4px 14px rgba(0,0,0,.2)}
+
+/* Tabs unten */
+#tabs{position:fixed;z-index:600;inset:auto 0 0 0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:#fff;border-top:1px solid var(--line);padding-bottom:var(--bot)}
+#tabs button{background:none;border-radius:0;color:var(--mute);display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 0 6px;min-height:62px;font-size:12px;font-weight:600}
+#tabs button svg{width:24px;height:24px}
+#tabs button[aria-selected=true]{color:var(--forest)}
+#tabs button[aria-selected=true] svg{color:var(--forest)}
+
+/* Seiten (Panels über der Karte) */
+.page{position:fixed;z-index:400;inset:0;padding:calc(var(--top) + 64px) 0 calc(var(--bot) + 70px);background:#f5f3ea;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.wrap{max-width:560px;margin:0 auto;padding:16px}
+.card{background:var(--panel);border-radius:18px;padding:16px;margin-bottom:14px;box-shadow:0 1px 0 var(--line)}
+.card h2{font-size:24px;margin-bottom:6px}
+.lead{color:var(--mute);margin:0 0 12px}
+.row{display:flex;gap:10px;align-items:center}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+label{display:block;font-weight:600;font-size:14px;margin:10px 0 4px}
+.err{color:#b3261e;font-size:14px;min-height:20px;margin-top:8px}
+
+/* Rangliste */
+.rank{display:grid;grid-template-columns:34px 14px minmax(0,1fr) auto;gap:10px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
+.rank:last-child{border:0}
+.rank .pos{font-family:"Barlow Condensed",Barlow,system-ui,sans-serif;font-size:26px;color:var(--mute);text-align:center}
+.rank:first-child .pos{color:#c18a00}
+.dot{width:14px;height:14px;border-radius:50%}
+.rank .name{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rank .sub{font-size:13px;color:var(--mute)}
+.rank .val{font-family:"Barlow Condensed",Barlow,system-ui,sans-serif;font-size:22px;text-align:right;white-space:nowrap}
+.bar{height:6px;border-radius:3px;background:var(--line);margin-top:5px;overflow:hidden}
+.bar i{display:block;height:100%;border-radius:3px}
+
+/* Feed */
+.feed{list-style:none;margin:0;padding:0}
+.feed li{display:grid;grid-template-columns:14px minmax(0,1fr);gap:10px;padding:10px 0;border-bottom:1px solid var(--line);font-size:15px}
+.feed li:last-child{border:0}
+.feed .dot{margin-top:5px}
+.feed time{display:block;font-size:12px;color:var(--mute)}
+
+/* Training */
+.pts{display:flex;align-items:baseline;gap:8px}
+.pts .num{font-size:56px;color:var(--forest);line-height:1}
+.towers{display:flex;gap:4px;margin:8px 0 2px}
+.towers span{width:22px;height:26px;border-radius:4px 4px 2px 2px;background:var(--line)}
+.towers span.on{background:var(--gold)}
+.seg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.seg button{background:#f1f0e8;color:var(--ink);font-weight:600;font-size:14px;padding:0 4px}
+#wType{grid-template-columns:repeat(2,minmax(0,1fr))}
+.seg button[aria-pressed=true]{background:var(--forest);color:var(--cream)}
+.help li{margin-bottom:6px}
+body.demo .page{padding-top:calc(var(--top) + 104px)}
+body.demo #toast{top:calc(var(--top) + 110px)}
+
+/* Login */
+#login{position:fixed;inset:0;z-index:900;background:var(--forest);overflow-y:auto;padding:calc(var(--top) + 30px) 16px calc(var(--bot) + 30px)}
+#login .hero{max-width:440px;margin:0 auto 18px;color:var(--cream)}
+#login .hero h1{font-size:52px;line-height:1}
+#login .hero p{opacity:.85;margin:8px 0 0}
+#login .card{max-width:440px;margin:0 auto}
+.colors{display:flex;flex-wrap:wrap;gap:8px}
+.colors button{width:40px;height:40px;min-height:40px;border-radius:50%;padding:0;border:3px solid transparent}
+.colors button[aria-pressed=true]{border-color:var(--ink);box-shadow:0 0 0 2px #fff inset}
+
+/* Toast & Dialog */
+#toast{position:fixed;z-index:1000;left:50%;transform:translateX(-50%);top:calc(var(--top) + 70px);background:var(--ink);color:#fff;padding:12px 16px;border-radius:14px;max-width:min(92vw,460px);box-shadow:0 8px 24px rgba(0,0,0,.3);font-size:15px;opacity:0;pointer-events:none;transition:opacity .25s}
+#toast.show{opacity:1}
+#sheet{position:fixed;z-index:950;inset:auto 0 0 0;background:#fff;border-radius:22px 22px 0 0;padding:18px 18px calc(var(--bot) + 18px);box-shadow:0 -10px 40px rgba(0,0,0,.25);max-width:600px;margin:0 auto;transform:translateY(105%);transition:transform .25s}
+#sheet.open{transform:none}
+#sheet h3{font-size:26px}
+#scrim{position:fixed;inset:0;z-index:940;background:rgba(10,20,15,.35)}
+.stat{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
+.stat div{background:#f5f3ea;border-radius:12px;padding:10px}
+.stat .num{font-size:26px;display:block}
+.stat small{color:var(--mute);font-size:12px}
+.busy{display:inline-block;width:18px;height:18px;border:3px solid rgba(255,255,255,.4);border-top-color:#fff;border-radius:50%;animation:spin .8s linear infinite;vertical-align:-3px}
+@keyframes spin{to{transform:rotate(360deg)}}
+.zone-label{font-family:"Barlow Condensed",Barlow,system-ui,sans-serif;font-weight:700;font-size:13px;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.6);white-space:nowrap}
+</style>
+</head>
+<body>
+
+<!-- Login -->
+<section id="login" class="hidden">
+  <div class="hero">
+    <h1>Revier</h1>
+    <p>Lauf Schlaufen, erobere dein Gebiet und verteidige es mit Krafttraining gegen deine Freunde.</p>
+  </div>
+  <div class="card">
+    <div class="seg" style="grid-template-columns:1fr 1fr;margin-bottom:6px">
+      <button id="modeNew" aria-pressed="true">Neu hier</button>
+      <button id="modeOld" aria-pressed="false">Anmelden</button>
+    </div>
+    <form id="authForm" novalidate>
+      <div id="newFields">
+        <label for="fName">Dein Spielername</label>
+        <input id="fName" maxlength="20" autocomplete="nickname" placeholder="z. B. Leon">
+        <label>Deine Farbe</label>
+        <div class="colors" id="colorPick"></div>
+      </div>
+      <div id="loginFields">
+        <label for="fMail">E-Mail</label>
+        <input id="fMail" type="email" autocomplete="email" inputmode="email">
+        <label for="fPass">Passwort (mind. 6 Zeichen)</label>
+        <input id="fPass" type="password" autocomplete="current-password">
+      </div>
+      <div class="err" id="authErr"></div>
+      <button class="btn gold" style="width:100%;margin-top:6px" id="authBtn" type="submit">Los geht's</button>
+    </form>
+  </div>
+</section>
+
+<header id="top">
+  <h1>Revier</h1>
+  <span class="chip" title="Dein Gebiet"><b id="myArea">0</b> km²</span>
+  <span class="chip" title="Festungspunkte">🏰<b id="myPts">0</b></span>
+</header>
+<div id="demo" class="hidden">Demo-Modus: Daten bleiben nur auf diesem Gerät. Firebase in config.js eintragen.</div>
+
+<div id="map" role="application" aria-label="Karte mit Gebieten"></div>
+<button id="locate" aria-label="Zu meinem Gebiet">
+  <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>
+</button>
+<button id="fab" class="btn gold">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 16V4M6 10l6-6 6 6M4 20h16"/></svg>Lauf hochladen
+</button>
+<input id="file" type="file" accept=".gpx,.tcx,application/gpx+xml,application/xml,text/xml,*/*" multiple class="hidden">
+
+<!-- Rangliste -->
+<section id="pageRank" class="page hidden">
+  <div class="wrap">
+    <div class="card"><h2>Rangliste</h2><p class="lead">Wer hält das grösste Königreich?</p><div id="rankList"></div></div>
+    <div class="card"><h2>Was läuft</h2><ul class="feed" id="feed"></ul></div>
+  </div>
+</section>
+
+<!-- Training -->
+<section id="pageFort" class="page hidden">
+  <div class="wrap">
+    <div class="card">
+      <h2>Festungspunkte</h2>
+      <div class="pts"><span class="num" id="ptsBig">0</span><span>Punkte verfügbar</span></div>
+      <p class="lead" style="margin-top:8px">Tippe auf der Karte auf ein eigenes Gebiet und befestige es. Jede Stufe hält einen Angriff ab.</p>
+    </div>
+    <div class="card">
+      <h2>Training eintragen</h2>
+      <p class="lead">Je 15 Minuten gibt es 1 Festungspunkt (max. 120 Min pro Eintrag).</p>
+      <label>Art</label>
+      <div class="seg" id="wType">
+        <button type="button" data-v="Kraft" aria-pressed="true">Kraft</button>
+        <button type="button" data-v="Turnen" aria-pressed="false">Turnen</button>
+        <button type="button" data-v="Schwimmen" aria-pressed="false">Schwimmen</button>
+        <button type="button" data-v="Anderes" aria-pressed="false">Anderes</button>
+      </div>
+      <label for="wMin">Dauer in Minuten</label>
+      <input id="wMin" type="number" inputmode="numeric" min="5" max="120" step="5" value="45">
+      <div class="err" id="wErr"></div>
+      <button class="btn" style="width:100%" id="wSave">Eintragen: <span id="wPreview">3</span> Punkte</button>
+    </div>
+    <div class="card help">
+      <h2>So funktioniert's</h2>
+      <ul>
+        <li><b>Erobern:</b> Lauf oder fahr eine geschlossene Schlaufe. Die Fläche darin gehört dir.</li>
+        <li><b>Klauen:</b> Umrundest du das Gebiet eines Freundes, nimmst du ihm die Fläche ab.</li>
+        <li><b>Festung:</b> Ein befestigtes Gebiet (Stufe 1–3) verliert bei einem Angriff nur eine Stufe statt Fläche.</li>
+        <li><b>Verfall:</b> Ohne neue Pflege sinkt jede Festung alle 7 Tage um eine Stufe.</li>
+        <li><b>Fair play:</b> Abschnitte schneller als 45 km/h zählen nicht (kein Auto, kein Zug).</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- Profil -->
+<section id="pageMe" class="page hidden">
+  <div class="wrap">
+    <div class="card">
+      <div class="row"><span class="dot" id="meDot" style="width:22px;height:22px"></span><h2 id="meName">–</h2></div>
+      <div class="stat">
+        <div><span class="num" id="sArea">0</span><small>km² Gebiet</small></div>
+        <div><span class="num" id="sKm">0</span><small>km gelaufen</small></div>
+        <div><span class="num" id="sZones">0</span><small>Gebiete</small></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Läufe aufzeichnen</h2>
+      <ul class="help">
+        <li><b>iPhone:</b> App „Open GPX Tracker“ (gratis). Nach dem Lauf: Teilen → In Dateien sichern → hier hochladen.</li>
+        <li><b>Android:</b> App „OpenTracks“ (gratis). Nach dem Lauf: Exportieren als GPX.</li>
+        <li><b>Garmin:</b> Auf connect.garmin.com die Aktivität öffnen → Zahnrad → „Nach GPX exportieren“ oder „Nach TCX exportieren“.</li>
+        <li><b>Strava:</b> Auf strava.com die Aktivität öffnen → „…“ → „GPX exportieren“.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h2>Profil</h2>
+      <label for="pName">Spielername</label><input id="pName" maxlength="20">
+      <label>Farbe</label><div class="colors" id="colorPick2"></div>
+      <div class="row" style="margin-top:14px"><button class="btn" id="pSave">Speichern</button><button class="btn ghost" id="logout">Abmelden</button></div>
+    </div>
+  </div>
+</section>
+
+<nav id="tabs" role="tablist">
+  <button role="tab" data-p="map" aria-selected="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14"/></svg>Karte</button>
+  <button role="tab" data-p="pageRank" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4"/></svg>Rangliste</button>
+  <button role="tab" data-p="pageFort" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 21V8h3V5h3v3h4V5h3v3h3v13zM10 21v-5h4v5"/></svg>Festung</button>
+  <button role="tab" data-p="pageMe" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>Ich</button>
+</nav>
+
+<div id="scrim" class="hidden"></div>
+<div id="sheet" role="dialog" aria-modal="true"></div>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@turf/turf@7.1.0/turf.min.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="config.js"></script>
+<script src="game.js"></script>
+<script src="store.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
