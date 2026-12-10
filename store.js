@@ -17,11 +17,12 @@
       async signIn() { throw new Error('Im Demo-Modus gibt es kein Anmelden. Wähle „Neu hier“.'); },
       async signOut() { db.me = null; save(); location.reload(); },
       listen(fn) { cb = fn; emit(); },
+      async myActivities() { return db.feed.filter(f => f.owner === db.me); },
       async commit({ zones = [], deleteZones = [], player = null, feed = null }) {
         for (const z of zones) db.zones[z.id] = z;
         for (const id of deleteZones) delete db.zones[id];
         if (player) Object.assign(db.players[db.me], player);
-        if (feed) db.feed.unshift(Object.assign({ id: uid(), at: Date.now(), owner: db.me }, feed));
+        for (const f of [].concat(feed || [])) db.feed.unshift(Object.assign({ id: uid(), at: Date.now(), owner: db.me }, f));
         save(); emit();
       },
       newId: uid
@@ -76,12 +77,16 @@
         fs.collection('zones').onSnapshot(s => { state.zones = {}; s.forEach(d => state.zones[d.id] = Object.assign({ id: d.id }, d.data())); emit(); });
         fs.collection('feed').orderBy('at', 'desc').limit(40).onSnapshot(s => { state.feed = s.docs.map(d => Object.assign({ id: d.id }, d.data())); state.feedReady = true; emit(); });
       },
+      async myActivities() {
+        const s = await fs.collection('feed').where('owner', '==', me.id).get();
+        return s.docs.map(d => Object.assign({ id: d.id }, d.data()));
+      },
       async commit({ zones = [], deleteZones = [], player = null, feed = null }) {
         const b = fs.batch();
         for (const z of zones) { const { id, ...rest } = z; b.set(fs.collection('zones').doc(id), rest); }
         for (const id of deleteZones) b.delete(fs.collection('zones').doc(id));
         if (player) b.update(fs.collection('players').doc(me.id), player);
-        if (feed) b.set(fs.collection('feed').doc(), Object.assign({ at: Date.now(), owner: me.id }, feed));
+        for (const f of [].concat(feed || [])) b.set(fs.collection('feed').doc(), Object.assign({ at: Date.now(), owner: me.id }, f));
         await b.commit();
       },
       newId: () => fs.collection('zones').doc().id

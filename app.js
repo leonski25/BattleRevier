@@ -1,13 +1,13 @@
 // Revier – Oberfläche
 {
-  const G = window.RevierGame, S = window.RevierStore, T = window.turf;
+  const G = window.RevierGame, S = window.RevierStore, T = window.turf, C = window.RevierCastle;
   const $ = id => document.getElementById(id);
   const COLORS = ['#e4572e', '#2e86de', '#8e44ad', '#16a085', '#f39c12', '#d63384', '#2c3e50', '#6ab04c'];
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const fmtArea = m2 => m2 < 10000 ? `${Math.round(m2).toLocaleString('de-CH')} m²` : `${(m2 / 1e6).toFixed(m2 < 1e7 ? 2 : 1)} km²`;
   const ago = t => { const m = Math.round((Date.now() - t) / 60000); if (m < 1) return 'gerade eben'; if (m < 60) return `vor ${m} Min`; const h = Math.round(m / 60); if (h < 24) return `vor ${h} Std`; return new Date(t).toLocaleDateString('de-CH', { day: 'numeric', month: 'short' }); };
 
-  let me = null, state = { players: {}, zones: {}, feed: [] }, map = null, zoneLayer = null, trackLayer = null, fitted = false;
+  let me = null, state = { players: {}, zones: {}, feed: [] }, map = null, zoneLayer = null, castleLayer = null, trackLayer = null, fitted = false;
   const SPORT = { run: { verb: 'gelaufen', icon: '🏃' }, bike: { verb: 'gefahren', icon: '🚴' } };
   const kmOf = p => (p.km || 0) + (p.kmBike || 0);
 
@@ -59,7 +59,7 @@
     if (S.demo) { document.body.classList.add('demo'); $('demo').classList.remove('hidden'); $('demo').style.top = $('top').offsetHeight + 'px'; }
     map = L.map('map', { zoomControl: false, attributionControl: true }).setView([47.509, 7.947], 13);
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map);
-    zoneLayer = L.layerGroup().addTo(map); trackLayer = L.layerGroup().addTo(map);
+    zoneLayer = L.layerGroup().addTo(map); castleLayer = L.layerGroup().addTo(map); trackLayer = L.layerGroup().addTo(map);
     S.listen(s => { state = s; if (state.players[me.id]) me = Object.assign({}, me, state.players[me.id]); render(); checkLosses(); });
     checkRecovery();
   }
@@ -81,7 +81,7 @@
     $('myPts').textContent = me.fortPoints || 0;
     $('ptsBig').textContent = me.fortPoints || 0;
     if (!fitted && mine.length) { fitted = true; fitMine(); }
-    renderRank(); renderFeed(); renderMe(total, mine.length);
+    renderCastles(); renderRank(); renderFeed(); renderMe(total, mine.length);
   }
   function fitMine() {
     const mine = myZones(); if (!mine.length) { map.locate({ setView: true, maxZoom: 15 }); return; }
@@ -94,7 +94,7 @@
     const sums = {}; for (const z of Object.values(state.zones)) sums[z.owner] = (sums[z.owner] || 0) + (z.area || 0);
     const rows = Object.values(state.players).map(p => ({ p, a: sums[p.id] || 0 })).sort((x, y) => y.a - x.a);
     const max = Math.max(1, ...rows.map(r => r.a));
-    $('rankList').innerHTML = rows.map((r, i) => `<div class="rank"><span class="pos">${i + 1}</span><span class="dot" style="background:${esc(r.p.color)}"></span>
+    $('rankList').innerHTML = rows.map((r, i) => `<div class="rank"><span class="pos">${i + 1}</span><span class="mini">${castleHTML(r.p, moodOf(r.p.id), false)}</span>
       <div><div class="name">${esc(r.p.name)}${r.p.id === me.id ? ' (du)' : ''}</div><div class="sub">🏃 ${(r.p.km || 0).toFixed(1)} km · 🚴 ${(r.p.kmBike || 0).toFixed(1)} km · 🏰 ${r.p.fortPoints || 0}</div>
       <div class="bar"><i style="width:${(r.a / max * 100).toFixed(1)}%;background:${esc(r.p.color)}"></i></div></div><span class="val">${fmtArea(r.a)}</span></div>`).join('') || '<p class="lead">Noch niemand dabei.</p>';
   }
@@ -112,7 +112,7 @@
     return n;
   }
   function renderFeed() {
-    $('feed').innerHTML = state.feed.map(f => `<li><span class="dot" style="background:${esc(player(f.owner).color)}"></span><div>${feedText(f)}<time>${ago(f.at)}</time></div></li>`).join('') || '<li><span></span><div class="lead">Noch nichts passiert. Lauf los!</div></li>';
+    $('feed').innerHTML = liveFeed().map(f => `<li><span class="dot" style="background:${esc(player(f.owner).color)}"></span><div>${feedText(f)}<time>${ago(f.at)}</time></div></li>`).join('') || '<li><span></span><div class="lead">Noch nichts passiert. Lauf los!</div></li>';
   }
   function renderMe(total, n) {
     $('meName').textContent = me.name; $('meDot').style.background = me.color;
@@ -121,6 +121,81 @@
     $('pushOff').classList.toggle('hidden', !!me.ntfy); $('pushIsOn').classList.toggle('hidden', !me.ntfy);
     $('pushTopic').textContent = me.ntfy || '';
   }
+
+
+  // ---------- Rückgängig machen: Hilfen ----------
+  const newRev = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+  const stripId = z => { const { id, ...r } = z; return r; };
+  // Gelöschte Aktivitäten werden durch einen „undo“-Eintrag markiert und überall ausgeblendet
+  function liveFeed() { const gone = new Set(state.feed.filter(f => f.kind === 'undo').map(f => f.ref)); return state.feed.filter(f => f.kind !== 'undo' && !gone.has(f.id)); }
+
+  // ---------- Burgen & Stimmung ----------
+  const hash = s => { let h = 2166136261; for (const ch of String(s)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return h >>> 0; };
+  function castleCfg(p) {
+    if (p && p.castle) return C.clean(p.castle);
+    let h = hash(p && p.id); const pk = a => a[(h = Math.imul(h, 1103515245) + 12345 >>> 0) % a.length];
+    return C.clean({ material: pk(Object.keys(C.OPT.material)), towers: pk(C.OPT.towers), roof: pk(C.OPT.roof), flag: pk(C.OPT.flag), skin: pk(C.OPT.skin), hair: pk(C.OPT.hair), hairColor: pk(C.OPT.hairColor), hat: 'keiner' });
+  }
+  const castleHTML = (p, mood, name) => `<div class="castle m-${mood}">${C.svg(castleCfg(p), mood, p.color)}${name ? `<span class="cname">${esc(p.name)}</span>` : ''}</div>`;
+  function areaOf(pid) { let a = 0; for (const z of Object.values(state.zones)) if (z.owner === pid) a += z.area || 0; return a; }
+  function moodOf(pid) {
+    const now = Date.now(), H = 36e5, p = state.players[pid] || {}, area = areaOf(pid);
+    let gainAt = 0, lossAt = 0, lossM2 = 0;
+    for (const f of liveFeed()) {
+      if (f.owner === pid && f.kind === 'run' && f.gain > 0 && f.at > gainAt) gainAt = f.at;
+      const st = (f.stolen || []).find(x => x.from === pid);
+      if (f.owner !== pid && (st || (f.siegedFrom || []).includes(pid)) && f.at > lossAt) { lossAt = f.at; lossM2 = st ? st.m2 : 0; }
+    }
+    if (lossAt > gainAt && now - lossAt < 48 * H) return (area === 0 || lossM2 > 0.3 * (area + lossM2)) ? 'crying' : 'sad';
+    if (gainAt && now - gainAt < 24 * H) return 'celebrate';
+    if (p.lastActive && now - p.lastActive > 7 * 24 * H) return 'sleepy';
+    if (!area) return 'neutral';
+    return 'happy';
+  }
+  function renderCastles() {
+    castleLayer.clearLayers();
+    const best = {};
+    for (const z of Object.values(state.zones)) if (!best[z.owner] || (z.area || 0) > (best[z.owner].area || 0)) best[z.owner] = z;
+    for (const [pid, z] of Object.entries(best)) {
+      const p = state.players[pid]; if (!p) continue;
+      let pt; try { pt = T.pointOnFeature({ type: 'Feature', properties: {}, geometry: JSON.parse(z.geo) }).geometry.coordinates; } catch (e) { continue; }
+      const icon = L.divIcon({ className: 'castle-mk', html: castleHTML(p, moodOf(pid), true), iconSize: [64, 64], iconAnchor: [32, 58] });
+      L.marker([pt[1], pt[0]], { icon, zIndexOffset: pid === me.id ? 2000 : 1000, keyboard: false }).on('click', () => playerSheet(pid)).addTo(castleLayer);
+    }
+  }
+  function playerSheet(pid) {
+    const p = player(pid), mood = moodOf(pid), mine = pid === me.id;
+    openSheet(`<div style="max-width:190px;margin:-6px auto 4px">${castleHTML(p, mood, false)}</div>
+      <h3 style="text-align:center">${esc(p.name)}${mine ? ' (du)' : ''}</h3>
+      <p class="lead" style="text-align:center;margin:4px 0 12px">${fmtArea(areaOf(pid))} · ${C.MOOD_TEXT[mood]}</p>
+      <div class="row">${mine ? '<button class="btn gold" id="goEdit" style="flex:1">Burg gestalten</button>' : ''}<button class="btn ghost" id="closeS" style="flex:1">Schliessen</button></div>`);
+    $('closeS').onclick = closeSheet;
+    if ($('goEdit')) $('goEdit').onclick = () => { closeSheet(); $('tabs').querySelector('[data-p=pageMe]').click(); setTimeout(() => $('cPrev').scrollIntoView({ block: 'center' }), 60); };
+  }
+
+  // Editor
+  let draft = null, prevMood = 'happy';
+  const OPT_ROWS = [['material', 'Mauer'], ['towers', 'Türme'], ['roof', 'Dachfarbe'], ['flag', 'Fahne'], ['skin', 'Hautfarbe'], ['hair', 'Frisur'], ['hairColor', 'Haarfarbe'], ['hat', 'Kopfbedeckung']];
+  function drawEditor() {
+    if (!draft) draft = castleCfg(me);
+    $('cPrev').className = 'castle m-' + prevMood;
+    $('cPrev').innerHTML = C.svg(draft, prevMood, me.color);
+    $('cOpts').innerHTML = OPT_ROWS.map(([k, label]) => {
+      const vals = k === 'material' ? Object.keys(C.OPT.material) : C.OPT[k];
+      const isColor = ['roof', 'skin', 'hairColor'].includes(k);
+      return `<div class="opt"><span>${label}</span><div class="chips">${vals.map(v => isColor
+        ? `<button type="button" class="sw" style="background:${v}" data-k="${k}" data-v="${v}" aria-label="${label} ${v}" aria-pressed="${draft[k] === v}"></button>`
+        : `<button type="button" data-k="${k}" data-v="${v}" aria-pressed="${String(draft[k]) === String(v)}">${C.LABEL[k][v]}</button>`).join('')}</div></div>`;
+    }).join('');
+  }
+  $('cOpts').onclick = e => { const b = e.target.closest('button[data-k]'); if (!b) return; const k = b.dataset.k; draft[k] = k === 'towers' ? +b.dataset.v : b.dataset.v; drawEditor(); };
+  $('cMoods').onclick = e => { const b = e.target.closest('button'); if (!b) return; prevMood = b.dataset.m; $('cMoods').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); drawEditor(); };
+  $('cRand').onclick = () => { draft = C.clean(C.random()); drawEditor(); };
+  $('cSave').onclick = async () => {
+    $('cSave').disabled = true;
+    try { await S.commit({ player: { castle: Object.assign({}, draft) } }); toast('Burg gespeichert! 🏰'); } catch (e) { toast('Fehler: ' + e.message); }
+    $('cSave').disabled = false;
+  };
 
   // ---------- Gebiet antippen ----------
   function zoneSheet(z) {
@@ -139,7 +214,8 @@
     if ($('doFort')) $('doFort').onclick = async () => {
       $('doFort').disabled = true;
       try {
-        await S.commit({ zones: [Object.assign({}, z, { fort: f + 1, fortAt: Date.now() })], player: { fortPoints: pts - 1 }, feed: { kind: 'fort', level: f + 1 } });
+        const rv = newRev();
+        await S.commit({ zones: [Object.assign({}, z, { fort: f + 1, fortAt: Date.now(), rev: rv })], player: { fortPoints: pts - 1, lastActive: Date.now() }, feed: { kind: 'fort', level: f + 1, undo: { rev: rv, created: [], before: [{ id: z.id, z: JSON.stringify(stripId(z)) }] } } });
         closeSheet(); toast(`Befestigt auf Stufe ${f + 1}.`);
       } catch (e) { toast('Fehler: ' + e.message); $('doFort').disabled = false; }
     };
@@ -174,8 +250,8 @@
     const kmField = run.sport === 'bike' ? 'kmBike' : 'km';
     await S.commit({
       zones: res.zones, deleteZones: res.deleted,
-      player: { [kmField]: (me[kmField] || 0) + run.lengthKm, runs },
-      feed: { kind: 'run', sport: run.sport, km: +run.lengthKm.toFixed(2), gain: Math.round(res.gain), stolen: res.stolen, sieged: res.sieged, siegedFrom: res.siegedFrom }
+      player: { [kmField]: (me[kmField] || 0) + run.lengthKm, runs, lastActive: Date.now() },
+      feed: { kind: 'run', sport: run.sport, km: +run.lengthKm.toFixed(2), gain: Math.round(res.gain), stolen: res.stolen, sieged: res.sieged, siegedFrom: res.siegedFrom, runKey, undo: { rev: res.rev, created: res.created, deleted: res.deleted, before: res.before } }
     });
     notifyVictims(run, res);
     if (res.gain) celebrate(run, res); else showResult(run, res);
@@ -183,7 +259,8 @@
 
   // Kern der Spielregeln: Fläche erobern, Festungen belagern, Fläche klauen
   function capture(run) {
-    const out = { zones: [], deleted: [], stolen: [], sieged: 0, siegedFrom: [], gain: 0, capGeo: null, loops: run.polys.length };
+    const out = { zones: [], deleted: [], stolen: [], sieged: 0, siegedFrom: [], gain: 0, capGeo: null, loops: run.polys.length, rev: newRev(), before: [], created: [] };
+    const snap = z => { if (!out.before.some(b => b.id === z.id)) out.before.push({ id: z.id, z: JSON.stringify(stripId(z)) }); };
     if (!run.polys.length) return out;
     let cap = run.polys.reduce((a, b) => a ? (safe(() => T.union(fc(a, b))) || a) : b, null);
     if (!cap) return out;
@@ -200,7 +277,7 @@
     for (const h of hits) {
       const f = G.effectiveFort(h.z, now);
       if (h.z.owner === me.id || f > 0) {
-        if (h.z.owner !== me.id) { out.zones.push(Object.assign({}, h.z, { fort: f - 1, fortAt: now })); out.sieged++; if (!out.siegedFrom.includes(h.z.owner)) out.siegedFrom.push(h.z.owner); }
+        if (h.z.owner !== me.id) { snap(h.z); out.zones.push(Object.assign({}, h.z, { fort: f - 1, fortAt: now, rev: out.rev })); out.sieged++; if (!out.siegedFrom.includes(h.z.owner)) out.siegedFrom.push(h.z.owner); }
         cap = cap && safe(() => T.difference(fc(cap, h.zf)));
         h.done = true;
       }
@@ -213,8 +290,9 @@
       const m2 = T.area(inter); if (m2 < 30) continue;
       stolen[h.z.owner] = (stolen[h.z.owner] || 0) + m2;
       const rest = safe(() => T.difference(fc(h.zf, cap)));
+      snap(h.z);
       if (!rest || T.area(rest) < 200) out.deleted.push(h.z.id);
-      else out.zones.push(Object.assign({}, h.z, { geo: JSON.stringify(slim(rest).geometry), area: Math.round(T.area(rest)) }));
+      else out.zones.push(Object.assign({}, h.z, { geo: JSON.stringify(slim(rest).geometry), area: Math.round(T.area(rest)), rev: out.rev }));
     }
     out.stolen = Object.entries(stolen).map(([from, m2]) => ({ from, m2: Math.round(m2) }));
     // 3) Neues Gebiet anlegen
@@ -222,7 +300,8 @@
       const a = T.area(cap);
       if (a >= G.RULES.minLoopArea / 2) {
         out.capGeo = slim(cap).geometry;
-        out.zones.push({ id: S.newId(), owner: me.id, geo: JSON.stringify(out.capGeo), fort: 0, fortAt: 0, area: Math.round(a), at: now });
+        const nid = S.newId(); out.created.push(nid);
+        out.zones.push({ id: nid, owner: me.id, geo: JSON.stringify(out.capGeo), fort: 0, fortAt: 0, area: Math.round(a), at: now, rev: out.rev });
         out.gain = a;
       }
     }
@@ -256,7 +335,7 @@
     if (!pts) return $('wErr').textContent = 'Mindestens 15 Minuten für einen Punkt.';
     $('wErr').textContent = ''; $('wSave').disabled = true;
     try {
-      await S.commit({ player: { fortPoints: (me.fortPoints || 0) + pts }, feed: { kind: 'workout', wtype: wType, min, pts } });
+      await S.commit({ player: { fortPoints: (me.fortPoints || 0) + pts, lastActive: Date.now() }, feed: { kind: 'workout', wtype: wType, min, pts } });
       toast(`+${pts} Festungspunkte! Tippe auf der Karte auf dein Gebiet, um es zu befestigen.`);
     } catch (e) { $('wErr').textContent = e.message; }
     $('wSave').disabled = false;
@@ -285,10 +364,10 @@
     if (!state.feedReady) return;
     if (!lossInit) {
       lossInit = true;
-      const since = me.lastSeen || 0, list = state.feed.filter(f => f.at > since && hitsMe(f));
+      const since = me.lastSeen || 0, list = liveFeed().filter(f => f.at > since && hitsMe(f));
       state.feed.forEach(f => seenFeed.add(f.id));
       if (list.length && !$('sheet').classList.contains('open')) {
-        openSheet(`<h3>⚔️ Während du weg warst</h3><div style="margin:10px 0 14px">${list.map(f => `<div class="loss"><span class="dot" style="background:${esc(player(f.owner).color)};margin-top:5px"></span><div>${lossText(f)}<time style="display:block;font-size:12px;color:var(--mute)">${ago(f.at)}</time></div></div>`).join('')}</div>
+        openSheet(`<div style="max-width:150px;margin:-6px auto 0">${castleHTML(me, moodOf(me.id), false)}</div><h3>⚔️ Während du weg warst</h3><div style="margin:10px 0 14px">${list.map(f => `<div class="loss"><span class="dot" style="background:${esc(player(f.owner).color)};margin-top:5px"></span><div>${lossText(f)}<time style="display:block;font-size:12px;color:var(--mute)">${ago(f.at)}</time></div></div>`).join('')}</div>
           <p class="lead">Hol es dir zurück – oder trag ein Krafttraining ein und befestige deine Gebiete.</p><button class="btn" id="closeS" style="width:100%">Rache!</button>`);
         $('closeS').onclick = closeSheet;
       }
@@ -297,7 +376,7 @@
     }
     for (const f of state.feed) {
       if (seenFeed.has(f.id)) continue; seenFeed.add(f.id);
-      if (hitsMe(f)) { toast('⚔️ ' + lossText(f).replace(/<[^>]+>/g, ''), 6000); try { navigator.vibrate && navigator.vibrate([120, 60, 120]); } catch (e) {} }
+      if (f.kind !== 'undo' && hitsMe(f)) { toast('⚔️ ' + lossText(f).replace(/<[^>]+>/g, ''), 6000); try { navigator.vibrate && navigator.vibrate([120, 60, 120]); } catch (e) {} }
     }
   }
   // Push über ntfy.sh (gratis, ohne eigenen Server)
@@ -340,7 +419,7 @@
     const stolenTxt = res.stolen.map(x => `${fmtArea(x.m2)} von ${esc(player(x.from).name)}`).join(', ');
     const w = $('win');
     w.innerHTML = `<canvas></canvas><div class="badge">
-      <svg class="flag" viewBox="0 0 64 64"><path d="M14 58V8" stroke="#fff6dd" stroke-width="4" stroke-linecap="round"/><path d="M16 10c10-5 18 5 30 0v22c-12 5-20-5-30 0z" fill="${esc(color)}" stroke="#fff6dd" stroke-width="3" stroke-linejoin="round"/></svg>
+      ${castleHTML(me, 'celebrate', false)}
       <div class="t">Erobert!</div><div class="big" id="winNum">0 m²</div>
       ${stolenTxt ? `<div style="font-size:14px;opacity:.85;margin-top:4px">geklaut: ${stolenTxt}</div>` : ''}</div>`;
     w.classList.remove('hidden');
@@ -478,6 +557,82 @@
     $('rcDel').onclick = () => { recClear(); closeSheet(); };
   }
 
+
+  // ---------- Meine Aktivitäten: löschen & zurücksetzen ----------
+  let myActs = [];
+  const actText = f => {
+    if (f.kind === 'run') { const sp = SPORT[f.sport] || SPORT.run; return `${sp.icon} ${(+f.km).toFixed(1)} km ${sp.verb} · ${fmtArea(f.gain || 0)} erobert`; }
+    if (f.kind === 'workout') return `💪 ${f.min} Min ${esc(f.wtype)} · +${f.pts} Punkte`;
+    if (f.kind === 'fort') return `🏰 Gebiet auf Stufe ${f.level} befestigt`;
+    return '';
+  };
+  async function loadActs() {
+    $('actList').innerHTML = '<p class="lead">Lade…</p>';
+    try {
+      const all = await S.myActivities();
+      const gone = new Set(all.filter(f => f.kind === 'undo').map(f => f.ref));
+      myActs = all.filter(f => f.kind !== 'undo' && !gone.has(f.id) && actText(f)).sort((a, b) => b.at - a.at);
+      $('actList').innerHTML = myActs.map((f, i) => `<div class="act"><div>${actText(f)}<time>${new Date(f.at).toLocaleString('de-CH', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</time></div><button class="btn ghost" data-i="${i}">Löschen</button></div>`).join('') || '<p class="lead">Noch keine Aktivitäten.</p>';
+    } catch (e) { $('actList').innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+  }
+  $('actList').onclick = e => { const b = e.target.closest('button[data-i]'); if (b) askUndo(myActs[+b.dataset.i]); };
+
+  // Prüft, ob die Gebiete seit dieser Aktivität unverändert sind, und baut die Rücknahme
+  function planUndo(f) {
+    const p = { zones: [], deleteZones: [], player: {}, feed: { kind: 'undo', ref: f.id } };
+    if (f.kind === 'workout') {
+      if ((me.fortPoints || 0) < f.pts) throw new Error(`Die ${f.pts} Festungspunkte sind schon verbaut. Lösche zuerst die Befestigungen, für die du sie gebraucht hast.`);
+      p.player.fortPoints = (me.fortPoints || 0) - f.pts; return p;
+    }
+    if (!f.undo) throw new Error('Diese Aktivität stammt aus einer älteren App-Version und kann nicht automatisch rückgängig gemacht werden. Du kannst aber unten alles zurücksetzen.');
+    const u = f.undo;
+    for (const id of u.created) {
+      const z = state.zones[id];
+      if (!z || z.rev !== u.rev) throw new Error('Geht nicht mehr: Seit dieser Aktivität wurde in diesem Gebiet weitergespielt. Lösche zuerst die neueren Aktivitäten.');
+      p.deleteZones.push(id);
+    }
+    for (const b of u.before) {
+      const z = state.zones[b.id], wasDeleted = (u.deleted || []).includes(b.id) && !z;
+      if (!wasDeleted && (!z || z.rev !== u.rev)) throw new Error('Geht nicht mehr: Jemand hat seither in diesem Gebiet gespielt. Lösche zuerst die neueren Aktivitäten.');
+      p.zones.push(Object.assign(JSON.parse(b.z), { id: b.id, rev: newRev() }));
+    }
+    if (f.kind === 'run') {
+      const k = f.sport === 'bike' ? 'kmBike' : 'km';
+      p.player[k] = Math.max(0, (me[k] || 0) - (+f.km || 0));
+      if (f.runKey) p.player.runs = (me.runs || []).filter(r => r !== f.runKey);
+    }
+    if (f.kind === 'fort') p.player.fortPoints = (me.fortPoints || 0) + 1;
+    return p;
+  }
+  function askUndo(f) {
+    let plan, err = '';
+    try { plan = planUndo(f); } catch (e) { err = e.message; }
+    openSheet(`<h3>Aktivität löschen?</h3><p class="lead" style="margin:6px 0 10px">${actText(f)}</p>
+      ${err ? `<p class="err">${esc(err)}</p><button class="btn ghost" id="closeS" style="width:100%">OK</button>`
+        : `<p class="lead">${f.kind === 'run' ? 'Das eroberte Gebiet verschwindet wieder, geklaute Flächen gehen an ihre Besitzer zurück und die Kilometer werden abgezogen.' : f.kind === 'fort' ? 'Die Festung sinkt wieder um eine Stufe, du bekommst den Punkt zurück.' : 'Die Festungspunkte werden wieder abgezogen.'}</p>
+        <div class="row"><button class="btn" id="uYes" style="background:var(--red)">Löschen</button><button class="btn ghost" id="closeS">Abbrechen</button></div>`}`);
+    $('closeS').onclick = closeSheet;
+    if ($('uYes')) $('uYes').onclick = async () => {
+      $('uYes').disabled = true;
+      try { await S.commit(plan); closeSheet(); toast('Gelöscht und zurückgesetzt.'); loadActs(); }
+      catch (e) { toast('Fehler: ' + e.message, 5000); $('uYes').disabled = false; }
+    };
+  }
+  $('resetAll').onclick = () => {
+    openSheet(`<h3>Alles zurücksetzen?</h3><p class="lead">Alle deine Gebiete, Kilometer und Festungspunkte werden gelöscht. Dein Konto, Name und deine Burg bleiben. Das kann man nicht rückgängig machen.</p>
+      <div class="row"><button class="btn" id="rYes" style="background:var(--red)">Alles zurücksetzen</button><button class="btn ghost" id="closeS">Abbrechen</button></div>`);
+    $('closeS').onclick = closeSheet;
+    $('rYes').onclick = async () => {
+      $('rYes').disabled = true;
+      try {
+        const all = await S.myActivities(), gone = new Set(all.filter(f => f.kind === 'undo').map(f => f.ref));
+        const marks = all.filter(f => f.kind !== 'undo' && !gone.has(f.id)).map(f => ({ kind: 'undo', ref: f.id }));
+        await S.commit({ deleteZones: myZones().map(z => z.id), player: { km: 0, kmBike: 0, fortPoints: 0, runs: [] }, feed: marks.slice(0, 400) });
+        closeSheet(); toast('Zurückgesetzt. Viel Glück beim Neustart!'); loadActs();
+      } catch (e) { toast('Fehler: ' + e.message, 5000); $('rYes').disabled = false; }
+    };
+  };
+
   // ---------- Tabs ----------
   $('tabs').onclick = e => {
     const b = e.target.closest('button'); if (!b) return;
@@ -485,7 +640,7 @@
     for (const id of ['pageRank', 'pageFort', 'pageMe']) $(id).classList.toggle('hidden', id !== b.dataset.p);
     const onMap = b.dataset.p === 'map';
     $('fabs').classList.toggle('hidden', !onMap); $('locate').classList.toggle('hidden', !onMap);
-    if (b.dataset.p === 'pageMe') colorPicker($('colorPick2'), me.color, c => profColor = c);
+    if (b.dataset.p === 'pageMe') { colorPicker($('colorPick2'), me.color, c => profColor = c); draft = null; drawEditor(); loadActs(); }
     if (onMap && map) setTimeout(() => map.invalidateSize(), 50);
   };
 }

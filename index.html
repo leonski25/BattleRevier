@@ -64,7 +64,7 @@ label{display:block;font-weight:600;font-size:14px;margin:10px 0 4px}
 .err{color:#b3261e;font-size:14px;min-height:20px;margin-top:8px}
 
 /* Rangliste */
-.rank{display:grid;grid-template-columns:34px 14px minmax(0,1fr) auto;gap:10px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
+.rank{display:grid;grid-template-columns:30px 44px minmax(0,1fr) auto;gap:10px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
 .rank:last-child{border:0}
 .rank .pos{font-family:"Barlow Condensed",Barlow,system-ui,sans-serif;font-size:26px;color:var(--mute);text-align:center}
 .rank:first-child .pos{color:#c18a00}
@@ -159,6 +159,43 @@ body.recording #fabs,body.recording #locate{display:none}
 @keyframes wave{to{transform:rotate(6deg) translateY(-3px)}}
 @keyframes fadeout{to{opacity:0;transform:scale(.9)}}
 
+
+/* Burgen */
+.castle-mk{background:none;border:0}
+.castle{position:relative;display:block}
+.castle svg{display:block;width:100%;height:auto;overflow:visible}
+.castle .cname{position:absolute;left:50%;top:100%;transform:translate(-50%,-6px);white-space:nowrap;background:rgba(255,255,255,.92);color:var(--ink);font:600 11px/1.2 Barlow,system-ui,sans-serif;padding:2px 7px;border-radius:999px;box-shadow:0 1px 4px rgba(0,0,0,.2)}
+.castle .flag{transform-box:fill-box;transform-origin:left center;animation:flagw 1.6s ease-in-out infinite alternate}
+.m-sad .flag,.m-crying .flag,.m-sleepy .flag{animation:none}
+@keyframes flagw{to{transform:skewY(-7deg) scaleX(.92)}}
+.m-celebrate .av{transform-box:view-box;animation:hop .45s ease-in-out infinite alternate}
+@keyframes hop{to{transform:translateY(-5px)}}
+.m-celebrate .cf{animation:cf 1.3s linear infinite}
+@keyframes cf{from{transform:translateY(-6px);opacity:1}to{transform:translateY(12px);opacity:0}}
+.castle .tear{transform-box:fill-box;animation:drip 1.4s ease-in infinite}
+.castle .t2{animation-delay:.6s}
+@keyframes drip{to{transform:translateY(10px);opacity:0}}
+.m-sleepy .z{animation:zz 2.4s ease-in-out infinite}
+@keyframes zz{50%{transform:translateY(-4px);opacity:.45}}
+.rank .mini{width:44px;height:44px}
+.editor{display:grid;grid-template-columns:minmax(0,190px) minmax(0,1fr);gap:16px;align-items:start}
+@media(max-width:520px){.editor{grid-template-columns:minmax(0,1fr)}.preview{z-index:2;box-shadow:0 8px 16px -10px rgba(0,0,0,.35)}.preview .castle{max-width:120px}.moods button{min-height:32px}}
+.preview{background:linear-gradient(#dfeedd,#cfe3c8);border-radius:16px;padding:10px 10px 18px;position:sticky;top:0}
+.preview .castle{max-width:170px;margin:0 auto}
+.moods{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:8px}
+.moods button{min-height:34px;padding:0 10px;font-size:13px;background:#fff;color:var(--ink);border-radius:999px}
+.moods button[aria-pressed=true]{background:var(--forest);color:var(--cream)}
+.opt{margin-bottom:10px}
+.opt>span{display:block;font-weight:600;font-size:14px;margin-bottom:5px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips button{min-height:36px;padding:0 12px;font-size:14px;background:#f1f0e8;color:var(--ink);border-radius:999px}
+.chips button[aria-pressed=true]{background:var(--forest);color:var(--cream)}
+.chips button.sw{width:36px;padding:0;border:3px solid transparent}
+.chips button.sw[aria-pressed=true]{border-color:var(--ink);box-shadow:0 0 0 2px #fff inset}
+#win .castle{width:150px;margin:-10px auto 0}
+
+.act{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line);font-size:15px}
+.act:last-child{border:0}.act time{display:block;font-size:12px;color:var(--mute)}.act .btn{min-height:38px;padding:0 12px;font-size:14px}
 /* Verlust-Meldung */
 .loss{display:grid;grid-template-columns:14px minmax(0,1fr);gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
 .loss:last-child{border:0}
@@ -299,6 +336,12 @@ body.recording #fabs,body.recording #locate{display:none}
       </div>
     </div>
     <div class="card">
+      <h2>Meine Aktivitäten</h2>
+      <p class="lead">Falsch hochgeladen? Lösche eine Aktivität, dann wird der Spielstand automatisch zurückgesetzt.</p>
+      <div id="actList"></div>
+      <button class="btn ghost" id="resetAll" style="width:100%;margin-top:12px;color:#b3261e;border-color:#efc9c4">Alles zurücksetzen</button>
+    </div>
+    <div class="card">
       <h2>Läufe aufzeichnen</h2>
       <ul class="help">
         <li><b>iPhone:</b> App „Open GPX Tracker“ (gratis). Nach dem Lauf: Teilen → In Dateien sichern → hier hochladen.</li>
@@ -306,6 +349,19 @@ body.recording #fabs,body.recording #locate{display:none}
         <li><b>Garmin:</b> Auf connect.garmin.com die Aktivität öffnen → Zahnrad → „Nach GPX exportieren“ oder „Nach TCX exportieren“.</li>
         <li><b>Strava:</b> Auf strava.com die Aktivität öffnen → „…“ → „GPX exportieren“.</li>
       </ul>
+    </div>
+    <div class="card">
+      <h2>Deine Burg</h2>
+      <p class="lead">Sie steht auf der Karte bei deinem grössten Gebiet. Gewinnst du Gebiet, feiert dein Avatar. Verlierst du welches, geht es ihm schlecht.</p>
+      <div class="editor">
+        <div class="preview"><div class="castle" id="cPrev"></div>
+          <div class="moods" id="cMoods">
+            <button data-m="celebrate">🎉</button><button data-m="happy" aria-pressed="true">🙂</button><button data-m="sad">😟</button><button data-m="crying">😭</button><button data-m="sleepy">😴</button>
+          </div>
+        </div>
+        <div id="cOpts"></div>
+      </div>
+      <div class="row" style="margin-top:6px"><button class="btn" id="cSave">Burg speichern</button><button class="btn ghost" id="cRand">🎲 Zufall</button></div>
     </div>
     <div class="card">
       <h2>Benachrichtigungen</h2>
@@ -351,6 +407,7 @@ body.recording #fabs,body.recording #locate{display:none}
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="config.js"></script>
 <script src="game.js"></script>
+<script src="avatar.js"></script>
 <script src="store.js"></script>
 <script src="app.js"></script>
 </body>
