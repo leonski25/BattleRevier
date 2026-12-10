@@ -18,6 +18,7 @@
       async signOut() { db.me = null; save(); location.reload(); },
       listen(fn) { cb = fn; emit(); },
       async myActivities() { return db.feed.filter(f => f.owner === db.me); },
+      async patchZone(id, fields) { if (db.zones[id]) { Object.assign(db.zones[id], fields); save(); emit(); } },
       async commit({ zones = [], deleteZones = [], player = null, feed = null }) {
         for (const z of zones) db.zones[z.id] = z;
         for (const id of deleteZones) delete db.zones[id];
@@ -77,6 +78,7 @@
         fs.collection('zones').onSnapshot(s => { state.zones = {}; s.forEach(d => state.zones[d.id] = Object.assign({ id: d.id }, d.data())); emit(); });
         fs.collection('feed').orderBy('at', 'desc').limit(40).onSnapshot(s => { state.feed = s.docs.map(d => Object.assign({ id: d.id }, d.data())); state.feedReady = true; emit(); });
       },
+      async patchZone(id, fields) { await fs.collection('zones').doc(id).update(fields); },
       async myActivities() {
         const s = await fs.collection('feed').where('owner', '==', me.id).get();
         return s.docs.map(d => Object.assign({ id: d.id }, d.data()));

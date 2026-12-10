@@ -82,6 +82,7 @@
     $('ptsBig').textContent = me.fortPoints || 0;
     if (!fitted && mine.length) { fitted = true; fitMine(); }
     renderCastles(); renderRank(); renderFeed(); renderMe(total, mine.length);
+    censusQueue(); if (window.RevierKampf) RevierKampf.render();
   }
   function fitMine() {
     const mine = myZones(); if (!mine.length) { map.locate({ setView: true, maxZoom: 15 }); return; }
@@ -109,6 +110,7 @@
     }
     if (f.kind === 'workout') return `${n} hat ${f.min} Min ${esc(f.wtype)} trainiert: +${f.pts} Festungspunkte.`;
     if (f.kind === 'fort') return `${n} hat ein Gebiet auf Stufe ${f.level} befestigt.`;
+    if (f.kind === 'battle') return `⚔️ ${n} hat das Dorf von <b>${esc(player(f.def).name)}</b> angegriffen: ${'⭐'.repeat(f.stars) || 'keine Sterne'} (${f.pct} %)${f.win ? ' und steigt auf Level ' + f.level : ''}.`;
     return n;
   }
   function renderFeed() {
@@ -201,7 +203,7 @@
   function zoneSheet(z) {
     const f = G.effectiveFort(z, Date.now()), p = player(z.owner), mine = z.owner === me.id, pts = me.fortPoints || 0;
     let html = `<div class="row"><span class="dot" style="background:${esc(p.color)};width:18px;height:18px"></span><h3>${mine ? 'Dein Gebiet' : 'Gebiet von ' + esc(p.name)}</h3></div>
-      <p class="lead" style="margin:6px 0 0">${fmtArea(z.area || 0)} · Festung Stufe ${f} von ${G.RULES.maxFort}</p>${towers(f)}`;
+      <p class="lead" style="margin:6px 0 0">${fmtArea(z.area || 0)} · 👥 ${z.pop != null ? z.pop.toLocaleString('de-CH') + ' Einwohner' + (z.houses != null ? ` (${z.houses} Häuser)` : '') : 'Volkszählung läuft…'} · Festung Stufe ${f} von ${G.RULES.maxFort}</p>${towers(f)}`;
     if (mine) {
       const can = pts > 0 && f < G.RULES.maxFort;
       html += `<p class="lead">${f >= G.RULES.maxFort ? 'Maximal befestigt.' : pts ? 'Befestigen kostet 1 Festungspunkt.' : 'Keine Festungspunkte. Trag ein Krafttraining ein.'}</p>
@@ -250,10 +252,11 @@
     const kmField = run.sport === 'bike' ? 'kmBike' : 'km';
     await S.commit({
       zones: res.zones, deleteZones: res.deleted,
-      player: { [kmField]: (me[kmField] || 0) + run.lengthKm, runs, lastActive: Date.now() },
+      player: { [kmField]: (me[kmField] || 0) + run.lengthKm, runs, lastActive: Date.now(), coins: (me.coins ?? 300) + Math.round(run.lengthKm * 10) },
       feed: { kind: 'run', sport: run.sport, km: +run.lengthKm.toFixed(2), gain: Math.round(res.gain), stolen: res.stolen, sieged: res.sieged, siegedFrom: res.siegedFrom, runKey, undo: { rev: res.rev, created: res.created, deleted: res.deleted, before: res.before } }
     });
     notifyVictims(run, res);
+    for (const z of res.zones) census(z.id, true);
     if (res.gain) celebrate(run, res); else showResult(run, res);
   }
 
@@ -351,12 +354,13 @@
 
 
   // ---------- Benachrichtigungen: Gebietsverlust ----------
-  const hitsMe = f => f.owner !== me.id && ((f.stolen || []).some(x => x.from === me.id) || (f.siegedFrom || []).includes(me.id));
+  const hitsMe = f => f.owner !== me.id && ((f.stolen || []).some(x => x.from === me.id) || (f.siegedFrom || []).includes(me.id) || (f.kind === 'battle' && f.def === me.id && f.stars > 0));
   const lossText = f => {
     const n = `<b>${esc(player(f.owner).name)}</b>`, mine = (f.stolen || []).find(x => x.from === me.id);
     const parts = [];
     if (mine) parts.push(`hat dir ${fmtArea(mine.m2)} geklaut`);
     if ((f.siegedFrom || []).includes(me.id)) parts.push('hat eine deiner Festungen angegriffen');
+    if (f.kind === 'battle') parts.push(`hat dein Dorf überfallen (${'⭐'.repeat(f.stars)})`);
     return `${n} ${parts.join(' und ')}.`;
   };
   let lossInit = false; const seenFeed = new Set();
@@ -633,11 +637,35 @@
     };
   };
 
+
+  // ---------- Volkszählung (Häuser × 4 Personen) ----------
+  const censusBusy = new Set(); let censusRunning = false; const censusFailed = new Set();
+  async function census(id, force) {
+    if (censusBusy.has(id) || !window.RevierCensus) return; censusBusy.add(id);
+    const run = async () => {
+      const z = state.zones[id]; if (!z || (!force && z.pop != null)) return;
+      try {
+        const geo = JSON.parse(z.geo), r = await RevierCensus.count(geo);
+        if (state.zones[id] && state.zones[id].geo === z.geo) await S.patchZone(id, { pop: r.pop, houses: Math.round(r.pop / RevierCensus.PER_HOUSE) });
+      } catch (e) { censusFailed.add(id); console.warn('Volkszählung', e); }
+    };
+    // nacheinander, damit der Gratis-Dienst nicht überlastet wird
+    const wait = () => new Promise(r => setTimeout(r, 1200));
+    while (censusRunning) await wait();
+    censusRunning = true; try { await run(); } finally { censusRunning = false; censusBusy.delete(id); }
+  }
+  function censusQueue() { for (const z of myZones()) if (z.pop == null && !censusFailed.has(z.id)) census(z.id); }
+  const popOf = pid => { let n = 0; for (const z of Object.values(state.zones)) if (z.owner === pid) n += z.pop || 0; return n; };
+
+  // Schnittstelle für das Kampf-Modul
+  window.Revier = { get me() { return me; }, get state() { return state; }, S, $, toast, openSheet, closeSheet, esc, fmtArea, player, castleHTML, castleCfg, ntfy, popOf, liveFeed };
+
   // ---------- Tabs ----------
   $('tabs').onclick = e => {
     const b = e.target.closest('button'); if (!b) return;
     $('tabs').querySelectorAll('button').forEach(x => x.setAttribute('aria-selected', x === b));
-    for (const id of ['pageRank', 'pageFort', 'pageMe']) $(id).classList.toggle('hidden', id !== b.dataset.p);
+    for (const id of ['pageRank', 'pageFort', 'pageKampf', 'pageMe']) $(id).classList.toggle('hidden', id !== b.dataset.p);
+    if (b.dataset.p === 'pageKampf' && window.RevierKampf) RevierKampf.open();
     const onMap = b.dataset.p === 'map';
     $('fabs').classList.toggle('hidden', !onMap); $('locate').classList.toggle('hidden', !onMap);
     if (b.dataset.p === 'pageMe') { colorPicker($('colorPick2'), me.color, c => profColor = c); draft = null; drawEditor(); loadActs(); }

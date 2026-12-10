@@ -84,6 +84,14 @@ Firebase → **Authentication → Einstellungen → Nutzeraktionen → „Kontoe
 - **Live aufzeichnen:** Auf der Karte „Aufzeichnen“ → Laufen/Velo → Start. Der Bildschirm muss an bleiben. Für Läufe mit gesperrtem Handy weiterhin Open GPX Tracker / OpenTracks nutzen.
 - **Push bei Angriffen:** Gratis-App „ntfy“ installieren → in Revier unter „Ich“ → „Push einschalten“ → Kanal in ntfy abonnieren.
 
+## Kampf & Dorf
+
+- **Einwohner:** Die App zählt alle Häuser in deinem Gebiet (Daten von OpenStreetMap) und rechnet **4 Personen pro Haus**. Garagen, Scheunen, Kirchen usw. zählen nicht.
+- **Truppen:** 20 Einwohner = 1 Truppenplatz (Kaserne: +10 % pro Stufe).
+- **Coins:** 10 pro gelaufenem Kilometer, Goldminen (pro Stunde, max. 8 Std.), Kämpfe.
+- **Kampf:** Gegner wählen → Truppen auf den Rasen tippen (gedrückt halten = mehrere). 50 % zerstört = 1 Stern, Burg zerstört = 1 Stern, 100 % = 1 Stern. Sieg ab 1 Stern: **Level-Up** + Coins. Jeden Gegner alle 6 Std.
+- **Dorf:** Mit Coins Kanonen, Bogentürme, Mörser, Goldminen und Kasernen bauen und verbessern. Höheres Level = mehr und stärkere Gebäude.
+
 ## Wenn etwas nicht geht
 
 - **„Demo-Modus“ steht oben:** `config.js` ist noch nicht ausgefüllt oder nicht hochgeladen.

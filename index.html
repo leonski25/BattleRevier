@@ -196,6 +196,44 @@ body.recording #fabs,body.recording #locate{display:none}
 
 .act{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line);font-size:15px}
 .act:last-child{border:0}.act time{display:block;font-size:12px;color:var(--mute)}.act .btn{min-height:38px;padding:0 12px;font-size:14px}
+
+/* Kampf */
+#tabs{grid-template-columns:repeat(5,minmax(0,1fr))}
+.kpi{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+.kpi div{background:#f5f3ea;border-radius:12px;padding:10px}
+.kpi b{display:block;font-family:"Barlow Condensed",Barlow,sans-serif;font-size:26px;line-height:1.1;font-variant-numeric:tabular-nums}
+.kpi small{color:var(--mute);font-size:12px}
+.village{position:relative;width:100%;max-width:440px;margin:0 auto;aspect-ratio:1;border-radius:14px;overflow:hidden;touch-action:manipulation;box-shadow:inset 0 0 0 3px #6f9d55}
+.village canvas{position:absolute;inset:0;width:100%;height:100%}
+.shop{display:flex;gap:8px;overflow-x:auto;padding:10px 2px 4px;scroll-snap-type:x mandatory}
+.shop button{flex:none;scroll-snap-align:start;min-width:104px;background:#f5f3ea;color:var(--ink);border-radius:14px;padding:8px 10px;display:flex;flex-direction:column;align-items:flex-start;gap:1px;text-align:left;min-height:64px}
+.shop button[aria-pressed=true]{background:var(--forest);color:var(--cream)}
+.shop button:disabled{opacity:.45}
+.shop .i{font-size:20px}.shop .n{font-weight:600;font-size:14px}.shop .c{font-size:12px;opacity:.8}
+.hint{font-size:13px;color:var(--mute);margin:6px 0 0;min-height:18px}
+.army{display:grid;gap:8px}
+.unit{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:10px;align-items:center;background:#f5f3ea;border-radius:12px;padding:8px 10px}
+.unit .i{font-size:24px;text-align:center}.unit small{display:block;color:var(--mute);font-size:12px}
+.step{display:flex;align-items:center;gap:6px}.step button{width:40px;min-height:40px;padding:0;background:#fff;color:var(--ink);font-size:20px;font-weight:700}
+.step b{min-width:28px;text-align:center;font-family:"Barlow Condensed",Barlow,sans-serif;font-size:22px}
+.capbar{height:10px;border-radius:5px;background:var(--line);overflow:hidden;margin:8px 0 2px}.capbar i{display:block;height:100%;background:var(--gold)}
+.foe{display:grid;grid-template-columns:48px minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.foe:last-child{border:0}.foe .castle{width:48px}.foe small{display:block;color:var(--mute);font-size:12px}
+#battle{position:fixed;inset:0;z-index:980;background:#5d8f46;display:flex;flex-direction:column;padding-top:var(--top);padding-bottom:var(--bot)}
+#battle .bar{display:flex;align-items:center;gap:10px;padding:10px 14px;color:#fff;background:rgba(10,25,15,.55)}
+#battle .bar .t{font-family:"Barlow Condensed",Barlow,sans-serif;font-size:28px;font-weight:700;font-variant-numeric:tabular-nums}
+#battle .bar .who{flex:1;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#battle .stars{font-size:20px;letter-spacing:2px}
+#bCanvas{flex:1;width:100%;min-height:0;touch-action:none}
+#battle .units{display:flex;gap:8px;padding:10px 12px;background:rgba(10,25,15,.55);align-items:center}
+#battle .units button{flex:1;min-height:58px;border-radius:14px;background:rgba(255,255,255,.9);color:var(--ink);display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:700;font-size:13px;line-height:1.1}
+#battle .units button .i{font-size:22px}
+#battle .units button[aria-pressed=true]{background:var(--gold);box-shadow:0 0 0 3px #fff inset}
+#battle .units button:disabled{opacity:.4}
+#battle .tip{position:absolute;left:50%;top:calc(var(--top) + 70px);transform:translateX(-50%);background:rgba(0,0,0,.6);color:#fff;padding:8px 14px;border-radius:999px;font-size:14px;white-space:nowrap;pointer-events:none}
+.bigstars{font-size:46px;text-align:center;letter-spacing:4px;margin:6px 0}
+.bigstars .off{filter:grayscale(1);opacity:.3}
+
 /* Verlust-Meldung */
 .loss{display:grid;grid-template-columns:14px minmax(0,1fr);gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
 .loss:last-child{border:0}
@@ -324,6 +362,48 @@ body.recording #fabs,body.recording #locate{display:none}
   </div>
 </section>
 
+
+<!-- Kampf -->
+<section id="pageKampf" class="page hidden">
+  <div class="wrap">
+    <div class="card">
+      <h2>Dein Dorf</h2>
+      <div class="kpi">
+        <div><b id="kLevel">1</b><small>Level</small></div>
+        <div><b id="kCoins">0</b><small>🪙 Coins</small></div>
+        <div><b id="kTroops">0</b><small>⚔️ Truppenplätze</small></div>
+      </div>
+      <p class="hint" id="kPop"></p>
+      <button class="btn gold" id="kCollect" style="width:100%;margin-top:8px">Gold einsammeln</button>
+    </div>
+    <div class="card">
+      <h2>Bauen</h2>
+      <p class="lead">Wähle ein Gebäude und tippe ins Dorf, um es zu platzieren. Tippe auf ein Gebäude für Upgrade, Verschieben oder Verkaufen.</p>
+      <div class="village"><canvas id="vCanvas"></canvas></div>
+      <p class="hint" id="vHint"></p>
+      <div class="shop" id="shop"></div>
+    </div>
+    <div class="card">
+      <h2>Armee</h2>
+      <p class="lead">Deine Bevölkerung bestimmt, wie viele Truppen du mitnehmen kannst (20 Einwohner = 1 Truppenplatz).</p>
+      <div class="capbar"><i id="capFill" style="width:0"></i></div><p class="hint" id="capTxt"></p>
+      <div class="army" id="army"></div>
+    </div>
+    <div class="card">
+      <h2>Gegner</h2>
+      <p class="lead">Gewinne mit mindestens einem Stern: Level-Up und Coins. Jeden Gegner kannst du alle 6 Stunden angreifen.</p>
+      <div id="foes"></div>
+    </div>
+  </div>
+</section>
+<section id="battle" class="hidden" aria-label="Kampf">
+  <div class="bar"><span class="t" id="bTime">1:30</span><span class="who" id="bWho"></span><span class="stars" id="bStars">☆☆☆</span><span id="bPct" style="font-weight:700">0 %</span></div>
+  <canvas id="bCanvas"></canvas>
+  <div class="tip" id="bTip">Tippe auf den Rasen, um Truppen abzusetzen</div>
+  <div class="units" id="bUnits"></div>
+  <div style="display:flex;justify-content:center;padding:0 12px 10px;background:rgba(10,25,15,.55)"><button class="btn" id="bEnd" style="background:rgba(255,255,255,.15)">Kampf beenden</button></div>
+</section>
+
 <!-- Profil -->
 <section id="pageMe" class="page hidden">
   <div class="wrap">
@@ -393,6 +473,7 @@ body.recording #fabs,body.recording #locate{display:none}
   <button role="tab" data-p="map" aria-selected="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14"/></svg>Karte</button>
   <button role="tab" data-p="pageRank" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4"/></svg>Rangliste</button>
   <button role="tab" data-p="pageFort" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 21V8h3V5h3v3h4V5h3v3h3v13zM10 21v-5h4v5"/></svg>Festung</button>
+  <button role="tab" data-p="pageKampf" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M14.5 17.5 3 6V3h3l11.5 11.5M13 19l6-6M16 16l4 4M19 21l2-2M9.5 17.5 21 6V3h-3L6.5 14.5M11 19l-6-6M8 16l-4 4M5 21l-2-2"/></svg>Kampf</button>
   <button role="tab" data-p="pageMe" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>Ich</button>
 </nav>
 
@@ -409,6 +490,9 @@ body.recording #fabs,body.recording #locate{display:none}
 <script src="game.js"></script>
 <script src="avatar.js"></script>
 <script src="store.js"></script>
+<script src="census.js"></script>
+<script src="battle.js"></script>
 <script src="app.js"></script>
+<script src="kampf.js"></script>
 </body>
 </html>
